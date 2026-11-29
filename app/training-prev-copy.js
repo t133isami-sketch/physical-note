@@ -6,6 +6,7 @@
 //  4) 詳細画面のセット操作（前のセットをコピー／1セット目を全部にコピー）
 //  5) レストタイマーの見た目（大きく・見やすく・カード化とアニメーション）※CSSのみ
 //  6) セット入力行のコンパクト化（1行に収まる幅＋小さめの入力欄・メモ）※CSSのみ
+//  7) 入力中の下書きの保護（控えを取って消えていたら戻す／進行中の下書きがあれば開き直す）
 // 前回の記録は、既存モジュールが保存成功時に端末内へ残している履歴
 // （localStorage の pn.app.training.history.v2:<シートURL>）を読む。
 // 部位と種目の対応は、アプリ本体が読み込み済みの月の記録から集計する。
@@ -581,6 +582,119 @@
       fs.appendChild(b);
     });
   }
+
+  // ---------- 7) 入力中の下書きの保護 ----------
+  // 入力モジュールは下書きを localStorage（pn.app.training.draft.v2:<保存先URL>）へ自動保存し、
+  // 入力画面を開き直すと復元する。ただしページが再読み込みされると入力画面は閉じたままになり、
+  // 下書きがあること自体に気づけない。また端末側で一時保存が消えると下書きごと失われる。
+  // ここでは (1) 下書きの控えを取り、消えていたら戻す (2) 進行中の下書きがあるときは、
+  // ページを開いた直後に限り入力画面を自動で開き直す（本人が先に操作したら開かない）。
+  var DRAFT_PREFIX = 'pn.app.training.draft.v2:';
+  var DRAFT_BACKUP_KEY = 'pn.anko.draft-backup.v1';
+  var draftSeen = {};
+  var draftTouched = false;
+
+  function draftToday() {
+    var d = new Date();
+    function p(n) { return (n < 10 ? '0' : '') + n; }
+    return d.getFullYear() + '-' + p(d.getMonth() + 1) + '-' + p(d.getDate());
+  }
+  function draftEntries() {
+    var out = [];
+    try {
+      for (var i = 0; i < window.localStorage.length; i++) {
+        var k = window.localStorage.key(i);
+        if (k && k.indexOf(DRAFT_PREFIX) === 0) out.push({ key: k, raw: window.localStorage.getItem(k) });
+      }
+    } catch (e) { /* 読めないときは何もしない */ }
+    return out;
+  }
+  function draftParse(raw) {
+    try { var o = JSON.parse(raw); return o && o.v === 3 && o.draft ? o : null; } catch (e) { return null; }
+  }
+  function draftActive(o) {
+    if (!o) return false;
+    if (o.startedAt != null) return true;
+    return !!(o.draft.exercises && o.draft.exercises.length);
+  }
+  function readBackups() {
+    try {
+      var o = JSON.parse(window.localStorage.getItem(DRAFT_BACKUP_KEY) || 'null');
+      return o && typeof o === 'object' ? o : {};
+    } catch (e) { return {}; }
+  }
+  function writeBackups(b) {
+    try {
+      if (Object.keys(b).length) window.localStorage.setItem(DRAFT_BACKUP_KEY, JSON.stringify(b));
+      else window.localStorage.removeItem(DRAFT_BACKUP_KEY);
+    } catch (e) { /* 書けなくても本体の下書きは無事 */ }
+  }
+  // 控えとの同期：下書きが変わったら控えに写し、ページ内で消えた下書きは控えからも消す
+  // （保存・破棄で消えたものを、後から復活させないため）
+  function draftSync() {
+    var now = Date.now();
+    var cur = draftEntries();
+    var curKeys = {};
+    var b = readBackups();
+    var changed = false;
+    cur.forEach(function (e) {
+      curKeys[e.key] = true;
+      if (draftSeen[e.key] !== e.raw && !(b[e.key] && b[e.key].raw === e.raw)) {
+        b[e.key] = { raw: e.raw, at: now };
+        changed = true;
+      }
+    });
+    Object.keys(draftSeen).forEach(function (k) {
+      if (!curKeys[k] && b[k]) { delete b[k]; changed = true; }
+    });
+    draftSeen = {};
+    cur.forEach(function (e) { draftSeen[e.key] = e.raw; });
+    if (changed) writeBackups(b);
+  }
+  // 起動時：下書きが消えていて、48時間以内の控えが残っているときだけ戻す
+  function draftRestore() {
+    var b = readBackups();
+    var now = Date.now();
+    var curKeys = {};
+    draftEntries().forEach(function (e) { curKeys[e.key] = true; });
+    Object.keys(b).forEach(function (k) {
+      var rec = b[k];
+      if (!rec || typeof rec.raw !== 'string' || now - (rec.at || 0) > 48 * 3600 * 1000) return;
+      if (curKeys[k]) return;
+      try { window.localStorage.setItem(k, rec.raw); } catch (e) { /* 戻せなくても進む */ }
+    });
+    draftSeen = {};
+    draftEntries().forEach(function (e) { draftSeen[e.key] = e.raw; });
+  }
+  // 進行中の下書き（今日の日付で、開始済み or 種目あり）があれば入力画面を開き直す
+  function draftAutoOpen() {
+    var today = draftToday();
+    var hit = false;
+    draftEntries().forEach(function (e) {
+      var o = draftParse(e.raw);
+      if (o && o.draft.date === today && draftActive(o)) hit = true;
+    });
+    if (!hit) return;
+    var tries = 0;
+    var timer = setInterval(function () {
+      tries++;
+      if (draftTouched || tries > 40) { clearInterval(timer); return; }
+      if (document.querySelector('dialog.pn-te[open]')) { clearInterval(timer); return; }
+      var btn = document.querySelector('.pn-te-launch-button');
+      if (btn) { clearInterval(timer); btn.click(); }
+    }, 250);
+  }
+  function draftGuardInit() {
+    draftRestore();
+    draftSync();
+    setInterval(draftSync, 2000);
+    document.addEventListener('visibilitychange', function () { if (document.hidden) draftSync(); });
+    window.addEventListener('pagehide', draftSync);
+    document.addEventListener('pointerdown', function () { draftTouched = true; }, true);
+    document.addEventListener('keydown', function () { draftTouched = true; }, true);
+    draftAutoOpen();
+  }
+  draftGuardInit();
 
   // ---------- 起動と監視 ----------
   var pending = false;
