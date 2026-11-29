@@ -1,0 +1,137 @@
+/* Physical Note トレーニング入力モジュール v2 のスタイル。
+   色は本体 index.html の変数（紫系パレット）に合わせる。 */
+#trainingEntryRoot { margin: 12px 16px 0; }
+.pn2-launch {
+  width: 100%; padding: 14px 0; border: 0; border-radius: 16px;
+  background: #4b2e83; color: #fff; font-size: 15px; font-weight: 800; cursor: pointer;
+}
+.pn2-launch:active { background: #6a4c9c; }
+.pn2-launch-note { margin: 6px 2px 0; font-size: 12px; color: #6e6878; text-align: center; }
+
+.pn2-overlay {
+  position: fixed; inset: 0; z-index: 60; overflow-y: auto;
+  background: #f7f4fb; color: #2a2238;
+  font: 15px/1.5 -apple-system, BlinkMacSystemFont, "Hiragino Sans", "Hiragino Kaku Gothic ProN", "Noto Sans JP", "Yu Gothic UI", Meiryo, system-ui, sans-serif;
+  padding-bottom: calc(24px + env(safe-area-inset-bottom));
+}
+.pn2-overlay[hidden] { display: none; }
+.pn2-head {
+  position: sticky; top: 0; z-index: 2;
+  background: #4b2e83; color: #fff;
+  padding: calc(10px + env(safe-area-inset-top)) 16px 12px;
+  border-radius: 0 0 22px 22px;
+  display: flex; align-items: center; gap: 12px;
+}
+.pn2-back {
+  border: 0; background: rgba(255,255,255,.16); color: #fff;
+  font-size: 13px; font-weight: 700; border-radius: 14px; padding: 8px 12px; cursor: pointer;
+}
+.pn2-title { font-size: 17px; font-weight: 700; }
+.pn2-verify { margin: 10px 16px 0; font-size: 12px; font-weight: 700; color: #a3410a; }
+.pn2-steps {
+  margin: 12px 16px 0; background: #eee8f7; color: #4b2e83;
+  border-radius: 14px; padding: 9px 12px; font-size: 12px; font-weight: 700; text-align: center;
+}
+.pn2-body { padding-bottom: 8px; }
+.pn2-card {
+  background: #fff; border-radius: 18px; margin: 12px 16px 0; padding: 14px 16px;
+  box-shadow: 0 1px 3px rgba(75,46,131,.08);
+}
+.pn2-row { display: flex; gap: 12px; }
+.pn2-field { flex: 1; display: block; margin-bottom: 10px; }
+.pn2-label { display: block; font-size: 12px; font-weight: 700; color: #6e6878; margin: 8px 0 5px; }
+.pn2-input {
+  width: 100%; box-sizing: border-box; border: 1px solid #d9cfe9; border-radius: 12px;
+  padding: 10px 12px; font: inherit; background: #fff; color: #2a2238;
+}
+.pn2-offrow { display: flex; align-items: center; gap: 8px; font-weight: 700; margin: 2px 0 4px; }
+.pn2-offrow input { width: 20px; height: 20px; accent-color: #4b2e83; }
+.pn2-chips { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 8px; }
+.pn2-chip {
+  border: 1px solid #d9cfe9; background: #fff; color: #4b2e83;
+  font-size: 13px; font-weight: 700; border-radius: 16px; padding: 7px 14px; cursor: pointer;
+}
+.pn2-chip.on { background: #4b2e83; color: #fff; border-color: #4b2e83; }
+
+.pn2-ex-head { display: flex; gap: 8px; align-items: center; }
+.pn2-ex-name { flex: 1; font-weight: 700; }
+.pn2-del {
+  border: 0; background: #fdebdd; color: #a3410a; font-size: 12px; font-weight: 700;
+  border-radius: 10px; padding: 8px 10px; cursor: pointer; flex: none;
+}
+.pn2-seg-row { display: flex; gap: 8px; margin-top: 10px; }
+.pn2-seg { display: flex; background: #f0ecf6; border-radius: 12px; padding: 3px; }
+.pn2-seg-btn {
+  border: 0; background: none; font-size: 12px; font-weight: 700; color: #6e6878;
+  border-radius: 9px; padding: 6px 12px; cursor: pointer;
+}
+.pn2-seg-btn.on { background: #fff; color: #4b2e83; box-shadow: 0 1px 3px rgba(75,46,131,.18); }
+
+.pn2-prev { margin-top: 10px; background: #f7f4fb; border-radius: 12px; padding: 9px 11px; }
+.pn2-prev-none { margin: 0; font-size: 12px; color: #6e6878; }
+.pn2-prev-line { margin: 0 0 8px; font-size: 12px; color: #2a2238; }
+.pn2-copy-btn {
+  width: 100%; border: 0; background: #6a4c9c; color: #fff;
+  font-size: 13px; font-weight: 700; border-radius: 11px; padding: 9px 0; cursor: pointer;
+}
+.pn2-copy-btn:active { background: #4b2e83; }
+.pn2-copied {
+  display: inline-block; font-size: 11px; font-weight: 700;
+  background: #e6dcf5; color: #4b2e83; border-radius: 9px; padding: 3px 8px;
+}
+
+.pn2-sets { margin-top: 10px; display: flex; flex-direction: column; gap: 7px; }
+.pn2-set { display: flex; align-items: center; gap: 8px; }
+.pn2-set-no { width: 16px; flex: none; font-size: 12px; color: #6e6878; text-align: center; }
+.pn2-set-fields { flex: 1; display: flex; gap: 7px; flex-wrap: wrap; }
+.pn2-num {
+  flex: 1; min-width: 96px; display: flex; align-items: center; gap: 6px;
+  background: #f7f4fb; border-radius: 10px; padding: 6px 9px;
+}
+.pn2-num-label { font-size: 11px; font-weight: 700; color: #6e6878; flex: none; }
+.pn2-num-input {
+  flex: 1; min-width: 0; border: 0; background: none; font: inherit; font-weight: 700;
+  text-align: right; color: #2a2238; outline: none;
+}
+.pn2-num-unit { font-size: 11px; color: #6e6878; flex: none; }
+.pn2-select {
+  flex: 1; min-width: 130px; border: 1px solid #d9cfe9; border-radius: 10px;
+  padding: 8px; font: inherit; background: #fff; color: #2a2238;
+}
+.pn2-set-rm {
+  border: 0; background: none; color: #6e6878; font-size: 18px; cursor: pointer; flex: none; padding: 4px;
+}
+.pn2-add-set {
+  width: 100%; margin-top: 10px; border: 1px dashed #c9bce0; background: none; color: #6a4c9c;
+  font-size: 13px; font-weight: 700; border-radius: 12px; padding: 8px 0; cursor: pointer;
+}
+.pn2-add-ex {
+  display: block; width: calc(100% - 32px); margin: 12px 16px 0;
+  border: 1px dashed #c9bce0; background: #fff; color: #6a4c9c;
+  font-size: 14px; font-weight: 700; border-radius: 16px; padding: 12px 0; cursor: pointer;
+}
+.pn2-textarea {
+  width: 100%; box-sizing: border-box; border: 1px solid #d9cfe9; border-radius: 12px;
+  padding: 10px 12px; font: inherit; background: #fff; color: #2a2238; resize: vertical;
+}
+.pn2-primary {
+  width: 100%; border: 0; background: #4b2e83; color: #fff;
+  font-size: 15px; font-weight: 800; border-radius: 14px; padding: 13px 0; cursor: pointer;
+}
+.pn2-primary:active { background: #6a4c9c; }
+.pn2-secondary {
+  flex: 1; border: 1px solid #d9cfe9; background: #fff; color: #4b2e83;
+  font-size: 14px; font-weight: 700; border-radius: 14px; padding: 12px 0; cursor: pointer;
+}
+.pn2-rec-btns { display: flex; gap: 8px; margin-top: 10px; }
+.pn2-rec-btns .pn2-primary { flex: 1; width: auto; }
+.pn2-record {
+  width: 100%; box-sizing: border-box; margin-top: 10px;
+  border: 1px solid #d9cfe9; border-radius: 12px; padding: 10px 12px;
+  font: 12px/1.6 ui-monospace, Menlo, monospace; background: #f7f4fb; color: #2a2238;
+}
+.pn2-status { margin: 9px 0 0; font-size: 12px; color: #4b2e83; font-weight: 700; }
+.pn2-hint { margin: 7px 0 0; font-size: 11px; color: #6e6878; }
+.pn2-issues { margin-top: 10px; background: #fdebdd; border-radius: 12px; padding: 10px 12px; }
+.pn2-issues-title { margin: 0 0 5px; font-size: 12px; font-weight: 800; color: #a3410a; }
+.pn2-issues-list { margin: 0; padding-left: 18px; font-size: 12px; color: #a3410a; }

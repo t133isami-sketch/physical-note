@@ -91,6 +91,27 @@ button:disabled{opacity:.35;transform:none;cursor:default}
 .tag{flex:none;font-size:11px;font-weight:700;padding:3px 8px;border-radius:10px;background:var(--o100);color:var(--o700);letter-spacing:.02em}
 .tag.p{background:var(--p200);color:var(--p800)} .tag.b{background:var(--b100);color:var(--b700)} .tag.y{background:var(--y100);color:var(--y700)}
 .empty{color:var(--sub);font-size:13px;padding:4px 0}
+.tsum{display:flex;text-align:center}
+.tsum div{flex:1}
+.tsum b{display:block;font-size:23px;font-weight:800;color:var(--p800);line-height:1.15}
+.tsum b i{font-style:normal;font-size:11px;font-weight:700}
+.tsum span{font-size:11px;color:var(--sub)}
+.tbar{display:flex;height:10px;border-radius:5px;overflow:hidden;margin-top:13px;background:var(--p100)}
+.tbar i{display:block;height:100%}
+.tchips{display:flex;flex-wrap:wrap;gap:5px;margin-top:9px}
+.trow{display:flex;align-items:center;gap:11px;padding:9px 0;border-top:1px solid var(--line)}
+.trow:first-child{border-top:none;padding-top:2px}
+.tdate{flex:none;width:36px;text-align:center}
+.tdate b{display:block;font-size:19px;font-weight:800;line-height:1.1}
+.tdate span{font-size:10px;color:var(--sub)}
+.tmain{flex:1;min-width:0}
+.tparts{display:flex;flex-wrap:wrap;gap:5px}
+.tdetail{display:block;color:var(--sub);font-size:11.5px;margin-top:4px;overflow-wrap:anywhere}
+.tright{flex:none;text-align:right}
+.tright b{display:block;font-size:16px;font-weight:800;color:var(--p800)}
+.tright span{font-size:10.5px;color:var(--sub)}
+.toffrow{color:var(--sub)}
+.tofftag{flex:none;font-size:11px;font-weight:700;padding:3px 8px;border-radius:10px;border:1px solid #d9cfe9;color:var(--sub)}
 .kv{display:flex;justify-content:space-between;padding:9px 0;border-top:1px solid var(--line);font-size:13px}
 .kv:first-child{border-top:none;padding-top:2px}
 .kv b{color:var(--p800)}
@@ -221,7 +242,7 @@ svg text{font-family:inherit}
 body::before{top:var(--top,0px)}
 .ptr,.load{top:calc(env(safe-area-inset-top) + var(--top,0px))}
 </style>
-<link rel="stylesheet" href="./training-entry/module/training-entry-Dc3kB_Lo.css" />
+<link rel="stylesheet" href="./training-entry/module/training-entry-v2.css" />
 </head>
 <body>
 <script>
@@ -808,7 +829,7 @@ function paintDay(){
   $('wAm').textContent=row.am!=null?fmt1(row.am)+' kg':'未記録';
   $('wPm').textContent=row.pm!=null?fmt1(row.pm)+' kg':'未記録';
   const tr=d.training.filter(t=>t.date===k);
-  $('train').innerHTML=tr.length?tr.map(t=>`<div class="item"><span class="tag p">${esc(t.kind)}</span><div class="body">${esc(t.part||(t.kind==='オフ'?'オフ':'部位未記入'))}<small>${t.minutes!=null?fmtH(t.minutes):'時間未記入'}${t.sets!=null?' ・ '+esc(t.sets)+'セット':''}${t.detail?' ・ '+esc(t.detail):''}</small></div></div>`).join(''):'<div class="empty">記録なし</div>';
+  $('train').innerHTML=tr.length?tr.map(t=>trainRow(t,false)).join(''):'<div class="empty">記録なし</div>';
   $('mealTitle').textContent='食事（'+meals.length+'件）';
   $('meals').innerHTML=meals.length?meals.map(mealItem).join(''):'<div class="empty">この日の食事はまだ記録されていません</div>';
 }
@@ -861,6 +882,30 @@ function drawCal(){
   $('cal').innerHTML=h;
 }
 
+// ---------- トレーニング表示（共通部品） ----------
+const partTagClass=p=>p==='胸'?'p':p==='背中'?'b':p==='脚'?'':p==='肩'?'y':p==='腕'?'p':p==='腹筋'?'b':'p';
+const partColor=p=>p==='胸'?'#6a4c9c':p==='背中'?'#0b4f80':p==='脚'?'#d55e00':p==='肩'?'#d9a400':p==='腕'?'#9a82c4':p==='腹筋'?'#5b8fb9':'#c9bce0';
+const partChips=part=>String(part||'').split('・').filter(x=>x).slice(0,3).map(p=>`<span class="tag ${partTagClass(p)}">${esc(p)}</span>`).join('');
+const detailText=t=>{const d=String(t.detail||'');if(!d)return '';if(t.sets!=null&&(d===String(t.part||'')+t.sets+'セット'||d===t.sets+'セット'||d===String(t.part||'')))return '';return d;};
+function trainRow(t,withDate){
+  const d=parse(t.date);
+  const dateHtml=withDate?`<div class="tdate"><b class="num">${d.getUTCDate()}</b><span>${WD[d.getUTCDay()]}</span></div>`:'';
+  if(t.kind==='オフ')return `<div class="trow toffrow">${dateHtml}<span class="tofftag">オフ</span>${t.memo?`<span class="tdetail" style="margin-top:0">${esc(t.memo)}</span>`:''}</div>`;
+  const det=detailText(t),memo=String(t.memo||'');
+  return `<div class="trow">${dateHtml}<div class="tmain"><div class="tparts">${partChips(t.part)||'<span class="tag p">部位未記入</span>'}</div>${det?`<span class="tdetail">${esc(det)}</span>`:''}${memo&&memo!==det?`<span class="tdetail">${esc(memo)}</span>`:''}</div><div class="tright"><b class="num">${t.minutes!=null?fmtH(t.minutes):'—'}</b>${t.sets!=null?`<span>${esc(t.sets)}セット</span>`:''}</div></div>`;
+}
+function trainingSummary(ts){
+  const act=ts.filter(t=>t.kind!=='オフ');
+  const days=new Set(act.map(t=>t.date)).size;
+  const mins=act.reduce((a,t)=>a+(t.minutes||0),0);
+  const counts={};act.forEach(t=>String(t.part||'').split('・').filter(x=>x).forEach(p=>{counts[p]=(counts[p]||0)+1;}));
+  const parts=Object.keys(counts).sort((a,b)=>counts[b]-counts[a]);
+  const tot=parts.reduce((a,p)=>a+counts[p],0)||1;
+  const bar=parts.map(p=>`<i style="width:${counts[p]/tot*100}%;background:${partColor(p)}"></i>`).join('');
+  const chips=parts.slice(0,6).map(p=>`<span class="tag ${partTagClass(p)}">${esc(p)} ${counts[p]}</span>`).join('');
+  return `<div class="tsum"><div><b class="num">${days}<i> 日</i></b><span>実施日数</span></div><div><b class="num">${fmtH(mins)}</b><span>合計時間</span></div><div><b class="num">${act.length}<i> 回</i></b><span>セッション</span></div></div>${parts.length?`<div class="tbar">${bar}</div><div class="tchips">${chips}</div>`:''}`;
+}
+
 // ---------- 記録一覧 ----------
 function paintList(){
   const ym=S.listYm;$('listMonth').textContent=ymLabel(ym);
@@ -879,7 +924,7 @@ function paintList(){
     html=card(dayLabel(dk)+'の食事',ms.length?ms.map(mealItem).join(''):'<div class="empty">この日の食事はまだ記録されていません</div>',ms.length?'合計 '+fmt(tot)+' kcal':'');
   }else if(S.type==='日別まとめ'){
     const rows=d.days.filter(r=>r.meals>0||r.am!=null||r.pm!=null||r.training).sort((a,b)=>byDate(a.date,b.date));
-    html=card('日別まとめ',rows.length?rows.map(r=>`<div class="item"><div class="body"><b>${dayLabel(r.date)}</b>${r.done?' <span class="tag p">完了</span>':''}<small class="num">${r.kcal!=null?fmt(r.kcal)+' kcal ・P '+fmt(r.p)+' / F '+fmt(r.f)+' / C '+fmt(r.c):(r.meals?'食事'+r.meals+'件（栄養未確定あり）':'食事記録なし')}<br>体重 朝 ${r.am!=null?fmt1(r.am):'—'} ／ 夜 ${r.pm!=null?fmt1(r.pm):'—'}${r.training?' ・ '+esc(r.training):''}</small></div></div>`).join(''):none)
+    html=card('日別まとめ',rows.length?rows.map(r=>`<div class="item"><div class="body"><b>${dayLabel(r.date)}</b>${r.done?' <span class="tag p">完了</span>':''}<small class="num">${r.kcal!=null?fmt(r.kcal)+' kcal ・P '+fmt(r.p)+' / F '+fmt(r.f)+' / C '+fmt(r.c):(r.meals?'食事'+r.meals+'件（栄養未確定あり）':'食事記録なし')}</small><small class="num">体重 朝 ${r.am!=null?fmt1(r.am):'—'} ／ 夜 ${r.pm!=null?fmt1(r.pm):'—'}</small>${r.training?`<small>${String(r.training).length<=12?partChips(r.training):esc(r.training)}</small>`:''}</div></div>`).join(''):none)
       +card('この月の平均（記録がある日）',avgRows(d),avgDays(d)+'日');
   }else if(S.type==='食事'){
     const by={};d.meals.forEach(m=>(by[m.date]=by[m.date]||[]).push(m));
@@ -894,7 +939,7 @@ function paintList(){
     html=card('レシピ（最新版）',d.recipes.length?d.recipes.map(r=>`<div class="item"><span class="tag y">v${esc(r.ver)}</span><div class="body">${esc(r.name)}<small class="num">${r.kcal!=null?'1食 '+fmt(r.kcal)+' kcal ・P '+fmt(r.p)+' / F '+fmt(r.f)+' / C '+fmt(r.c):'栄養未確定'} ・${esc(r.servings||'—')}食分<br>${esc(r.status)}</small></div></div>`).join(''):'<div class="empty">レシピはまだありません</div>');
   }else if(S.type==='トレーニング'){
     const ts=d.training.slice().sort((a,b)=>byDate(a.date,b.date));
-    html=card('トレーニング',ts.length?ts.map(t=>`<div class="item"><div class="body"><b>${dayLabel(t.date)}</b>　${esc(t.kind==='オフ'?'オフ':(t.part||'部位未記入'))}<small>${t.minutes!=null?fmtH(t.minutes):'時間未記入'}${t.sets!=null?' ・'+esc(t.sets)+'セット':''}${t.detail?' ・'+esc(t.detail):''}${t.memo?' ・'+esc(t.memo):''}</small></div></div>`).join(''):none);
+    html=ts.length?card('今月のまとめ',trainingSummary(ts))+card('トレーニング',ts.map(t=>trainRow(t,true)).join('')):card('トレーニング',none);
   }
   body.innerHTML=html;
 }
@@ -1063,6 +1108,6 @@ document.addEventListener('visibilitychange',()=>{if(document.visibilityState===
 <script>
 window.pnTrainingBridge={selectedDate:()=>S.date,mode:DEMO?'preview':'personal',allowedYear:2026};
 </script>
-<script type="module" src="./training-entry/module/training-entry-67tKzgq6.js"></script>
+<script src="./training-entry/module/training-entry-v2.js"></script>
 </body>
 </html>
