@@ -5,6 +5,7 @@
 //  3) 入力のメイン画面で、選んだ部位でよくやる種目のチップ（押すと詳細が開いて前回が入る）
 //  4) 詳細画面のセット操作（前のセットをコピー／1セット目を全部にコピー／全セット±2.5kg）
 //  5) レストタイマーの見た目（大きく・見やすく・カード化とアニメーション）※CSSのみ
+//  6) セット入力行のコンパクト化（1行に収まる幅＋小さめの入力欄・メモ）※CSSのみ
 // 前回の記録は、既存モジュールが保存成功時に端末内へ残している履歴
 // （localStorage の pn.app.training.history.v2:<シートURL>）を読む。
 // 部位と種目の対応は、アプリ本体が読み込み済みの月の記録から集計する。
@@ -129,7 +130,31 @@
       '#trainingEntryRoot .dial-item{font-size:1.35rem}' +
       '#trainingEntryRoot .dial-item.on{font-size:1.7rem;color:#4b2e83}' +
       '@media (prefers-reduced-motion: reduce){#trainingEntryRoot .rest-bar,' +
-      '#trainingEntryRoot .rest-mini strong.rest-done{animation:none}}';
+      '#trainingEntryRoot .rest-mini strong.rest-done{animation:none}}' +
+      // セット入力行のコンパクト化（ラベル・重量・回数・RPEを1行に、1RMは右寄せの小文字、メモは細く）
+      '#trainingEntryRoot .sets{gap:.5rem}' +
+      '#trainingEntryRoot .set{padding:.6rem .7rem}' +
+      '#trainingEntryRoot .set .row.set-row{flex-wrap:wrap;gap:.3rem .35rem}' +
+      '#trainingEntryRoot .set .row.set-row>.set-label{font-size:.85rem}' +
+      '#trainingEntryRoot .set .row.set-row input{height:2.4rem;min-height:2.4rem;' +
+      'font-size:1rem;padding:.3rem .25rem}' +
+      '#trainingEntryRoot .set .row.set-row .w-kg input{width:calc(4ch + .6rem + 2px)}' +
+      '#trainingEntryRoot .set .row.set-row .w-rep input,' +
+      '#trainingEntryRoot .set .row.set-row .w-rpe input{width:calc(3ch + .6rem + 2px)}' +
+      '#trainingEntryRoot .set .row.set-row .unit-input{gap:.2rem}' +
+      '#trainingEntryRoot .set .row.set-row .unit-input>span{font-size:.85rem}' +
+      '#trainingEntryRoot .set .row.set-row .sep{font-size:.85rem}' +
+      '#trainingEntryRoot .set .row.set-row .rm-slot{min-width:0;font-size:.8rem;margin-left:auto}' +
+      '#trainingEntryRoot .set.inline-title .row.set-row{padding-right:2.2rem}' +
+      '#trainingEntryRoot .set-memo{margin-top:.4rem;gap:.4rem}' +
+      '#trainingEntryRoot .set-memo input{height:2.1rem;min-height:2.1rem;font-size:.9rem;padding:.35rem .6rem}' +
+      '#trainingEntryRoot .set-memo .memo-icon{width:18px;height:18px}' +
+      '#trainingEntryRoot .set .segment span{min-height:2rem;padding:.3rem .7rem;font-size:.9rem}' +
+      '#trainingEntryRoot .set .set-clock{margin-top:.4rem;gap:.5rem}' +
+      '#trainingEntryRoot .set .set-clock-time{font-size:1.15rem}' +
+      '#trainingEntryRoot .field.w-adj .unit-input>input{height:2.4rem;min-height:2.4rem;' +
+      'font-size:1rem;width:calc(3.5ch + .6rem + 2px)}' +
+      '#trainingEntryRoot .pn-copy-prev{padding:3px 8px;font-size:11px;margin-top:4px}';
     document.head.appendChild(st);
   }
 
