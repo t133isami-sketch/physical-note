@@ -85,50 +85,50 @@
       'background:#6a4c9c;color:#fff;font-size:15px;font-weight:700;cursor:pointer}' +
       '.pn-prev-copy-btn:active{opacity:.85}' +
       '.pn-prev-copy-btn.done{background:#4b2e83}' +
-      '.pn-prev-diff{margin:8px 0 2px;font-size:14px;color:#4b2e83}' +
+      '.pn-prev-diff{margin:8px 0 2px;font-size:14px;color:light-dark(#4b2e83,#b79ced)}' +
       '.pn-part-chips{margin:10px 0 2px}' +
-      '.pn-part-chips .pn-pc-label{font-size:12px;color:#6e6878;margin-bottom:6px}' +
+      '.pn-part-chips .pn-pc-label{font-size:12px;color:light-dark(#6e6878,#aeaeb2);margin-bottom:6px}' +
       '.pn-part-chips .pn-pc-row{display:flex;flex-wrap:wrap;gap:6px}' +
-      '.pn-ex-chip{padding:8px 12px;border:0;border-radius:999px;background:#efe9f7;' +
-      'color:#4b2e83;font-size:14px;cursor:pointer}' +
+      '.pn-ex-chip{padding:8px 12px;border:0;border-radius:999px;background:var(--fill,#efe9f7);' +
+      'color:light-dark(#4b2e83,#d8ccf5);font-size:14px;cursor:pointer}' +
       '.pn-ex-chip:active{opacity:.85}' +
       '.pn-set-tools{display:flex;flex-wrap:wrap;gap:6px;margin:10px 0 2px}' +
-      '.pn-tool-btn{padding:8px 12px;border:1px solid #d9d0ea;border-radius:999px;' +
-      'background:#fff;color:#4b2e83;font-size:13px;cursor:pointer}' +
+      '.pn-tool-btn{padding:8px 12px;border:1px solid var(--hairline,#d9d0ea);border-radius:999px;' +
+      'background:var(--section,#fff);color:light-dark(#4b2e83,#d8ccf5);font-size:13px;cursor:pointer}' +
       '.pn-tool-btn:active{opacity:.85}' +
-      '.pn-copy-prev{margin-top:6px;padding:6px 10px;border:1px solid #d9d0ea;' +
-      'border-radius:8px;background:#fff;color:#4b2e83;font-size:12px;cursor:pointer}' +
-      // レストタイマー（既存モジュールの .rest-bar を大きく見やすくする。色はベタ一色、影は淡く）
-      '#trainingEntryRoot .rest-bar{background:#f6f2fb;border:1px solid #e3daf3;' +
-      'border-radius:20px;padding:16px;margin:12px 0;box-shadow:0 6px 18px rgba(75,46,131,.08);' +
+      '.pn-copy-prev{margin-top:6px;padding:6px 10px;border:1px solid var(--hairline,#d9d0ea);' +
+      'border-radius:8px;background:var(--section,#fff);color:light-dark(#4b2e83,#d8ccf5);font-size:12px;cursor:pointer}' +
+      // レストタイマー（既存モジュールの .rest-bar を大きく見やすくする。色はモジュールのテーマ変数に従い、明・暗どちらのモードでも周りと揃える）
+      '#trainingEntryRoot .rest-bar{background:var(--section,#f6f2fb);border:1px solid var(--hairline,#e3daf3);' +
+      'border-radius:20px;padding:16px;margin:12px 0;box-shadow:0 6px 18px rgba(0,0,0,.10);' +
       'animation:pnRestIn .35s ease both}' +
       '@keyframes pnRestIn{from{opacity:0;transform:translateY(6px)}to{opacity:1;transform:none}}' +
       '#trainingEntryRoot .rest-row{justify-content:center;gap:14px}' +
       '#trainingEntryRoot .rest-bar .label{font-size:12px;letter-spacing:.14em;' +
-      'text-transform:uppercase;color:#8a7fa8;font-weight:700}' +
+      'text-transform:uppercase;color:var(--text-2,#8a7fa8);font-weight:700}' +
       '#trainingEntryRoot .rest-len{font-size:40px;font-weight:700;line-height:1;' +
-      'color:#4b2e83;background:transparent;border:0;padding:2px 6px;cursor:pointer}' +
+      'color:light-dark(#4b2e83,#cfc0f0);background:transparent;border:0;padding:2px 6px;cursor:pointer}' +
       '#trainingEntryRoot .rest-actions{margin-left:0;gap:8px}' +
       '#trainingEntryRoot .rest-actions button{border-radius:999px;padding:12px 22px;' +
       'font-size:16px;font-weight:700;transition:transform .15s ease,opacity .2s ease}' +
       '#trainingEntryRoot .rest-actions button:active{transform:scale(.95)}' +
       '#trainingEntryRoot .rest-mini{gap:14px}' +
       '#trainingEntryRoot .rest-mini svg{width:76px;height:76px}' +
-      '#trainingEntryRoot .rest-mini .ring-track{stroke:#ddd2f0}' +
+      '#trainingEntryRoot .rest-mini .ring-track{stroke:var(--fill,#ddd2f0)}' +
       '#trainingEntryRoot .rest-mini .ring-bar{stroke:#6a4c9c;stroke-linecap:round;' +
       'transition:stroke-dasharray .3s linear}' +
-      '#trainingEntryRoot .rest-mini strong{font-size:38px;font-weight:700;color:#4b2e83;line-height:1}' +
-      '#trainingEntryRoot .rest-mini .hint{font-size:12px;color:#8a7fa8;' +
-      'border:1px solid #d9d0ea;border-radius:999px;padding:3px 9px}' +
+      '#trainingEntryRoot .rest-mini strong{font-size:38px;font-weight:700;color:light-dark(#4b2e83,#cfc0f0);line-height:1}' +
+      '#trainingEntryRoot .rest-mini .hint{font-size:12px;color:var(--text-2,#8a7fa8);' +
+      'border:1px solid var(--hairline,#d9d0ea);border-radius:999px;padding:3px 9px}' +
       '#trainingEntryRoot .rest-bar:has(.rest-mini){animation:pnRestIn .35s ease both,pnRestBreath 2.6s ease-in-out .4s infinite}' +
-      '@keyframes pnRestBreath{0%,100%{box-shadow:0 6px 18px rgba(75,46,131,.08)}' +
-      '50%{box-shadow:0 6px 24px rgba(106,76,156,.20)}}' +
+      '@keyframes pnRestBreath{0%,100%{box-shadow:0 6px 18px rgba(0,0,0,.10)}' +
+      '50%{box-shadow:0 6px 24px rgba(0,0,0,.18)}}' +
       '#trainingEntryRoot .rest-mini strong.rest-done{background:#6a4c9c;color:#fff;' +
       'font-size:22px;padding:10px 18px;border-radius:999px;animation:pnRestDone 1.1s ease-in-out infinite}' +
       '@keyframes pnRestDone{0%,100%{transform:scale(1)}50%{transform:scale(1.07)}}' +
       '#trainingEntryRoot .rest-bar .dial-wrap{max-width:12rem;margin:10px auto 2px}' +
       '#trainingEntryRoot .dial-item{font-size:1.35rem}' +
-      '#trainingEntryRoot .dial-item.on{font-size:1.7rem;color:#4b2e83}' +
+      '#trainingEntryRoot .dial-item.on{font-size:1.7rem;color:light-dark(#4b2e83,#cfc0f0)}' +
       '@media (prefers-reduced-motion: reduce){#trainingEntryRoot .rest-bar,' +
       '#trainingEntryRoot .rest-mini strong.rest-done{animation:none}}' +
       // セット入力行のコンパクト化（「Set N：」だけ1行目、重量・回数・RPE・1RMは2行目に全部、メモは細く）
