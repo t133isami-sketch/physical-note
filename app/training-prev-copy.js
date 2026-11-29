@@ -3,6 +3,8 @@
 //  1) 種目の詳細画面に「前回をそのまま入力」ボタン（前回のセットを丸ごと写す）
 //  2) 詳細画面に「前回との差」の表示（トップ重量・合計回数・合計時間）
 //  3) 入力のメイン画面で、選んだ部位でよくやる種目のチップ（押すと詳細が開いて前回が入る）
+//  4) 詳細画面のセット操作（前のセットをコピー／1セット目を全部にコピー／全セット±2.5kg）
+//  5) レストタイマーの見た目（大きく・見やすく・カード化とアニメーション）※CSSのみ
 // 前回の記録は、既存モジュールが保存成功時に端末内へ残している履歴
 // （localStorage の pn.app.training.history.v2:<シートURL>）を読む。
 // 部位と種目の対応は、アプリ本体が読み込み済みの月の記録から集計する。
@@ -12,6 +14,7 @@
   var BAR_ID = 'pnPrevCopyBar';
   var DIFF_ID = 'pnPrevDiff';
   var CHIPS_ID = 'pnPartChips';
+  var TOOLS_ID = 'pnSetTools';
   var STYLE_ID = 'pnPrevCopyStyle';
 
   function norm(s) { return String(s == null ? '' : s).trim().replace(/\s+/g, ' '); }
@@ -87,7 +90,46 @@
       '.pn-part-chips .pn-pc-row{display:flex;flex-wrap:wrap;gap:6px}' +
       '.pn-ex-chip{padding:8px 12px;border:0;border-radius:999px;background:#efe9f7;' +
       'color:#4b2e83;font-size:14px;cursor:pointer}' +
-      '.pn-ex-chip:active{opacity:.85}';
+      '.pn-ex-chip:active{opacity:.85}' +
+      '.pn-set-tools{display:flex;flex-wrap:wrap;gap:6px;margin:10px 0 2px}' +
+      '.pn-tool-btn{padding:8px 12px;border:1px solid #d9d0ea;border-radius:999px;' +
+      'background:#fff;color:#4b2e83;font-size:13px;cursor:pointer}' +
+      '.pn-tool-btn:active{opacity:.85}' +
+      '.pn-copy-prev{margin-top:6px;padding:6px 10px;border:1px solid #d9d0ea;' +
+      'border-radius:8px;background:#fff;color:#4b2e83;font-size:12px;cursor:pointer}' +
+      // レストタイマー（既存モジュールの .rest-bar を大きく見やすくする。色はベタ一色、影は淡く）
+      '#trainingEntryRoot .rest-bar{background:#f6f2fb;border:1px solid #e3daf3;' +
+      'border-radius:20px;padding:16px;margin:12px 0;box-shadow:0 6px 18px rgba(75,46,131,.08);' +
+      'animation:pnRestIn .35s ease both}' +
+      '@keyframes pnRestIn{from{opacity:0;transform:translateY(6px)}to{opacity:1;transform:none}}' +
+      '#trainingEntryRoot .rest-row{justify-content:center;gap:14px}' +
+      '#trainingEntryRoot .rest-bar .label{font-size:12px;letter-spacing:.14em;' +
+      'text-transform:uppercase;color:#8a7fa8;font-weight:700}' +
+      '#trainingEntryRoot .rest-len{font-size:40px;font-weight:700;line-height:1;' +
+      'color:#4b2e83;background:transparent;border:0;padding:2px 6px;cursor:pointer}' +
+      '#trainingEntryRoot .rest-actions{margin-left:0;gap:8px}' +
+      '#trainingEntryRoot .rest-actions button{border-radius:999px;padding:12px 22px;' +
+      'font-size:16px;font-weight:700;transition:transform .15s ease,opacity .2s ease}' +
+      '#trainingEntryRoot .rest-actions button:active{transform:scale(.95)}' +
+      '#trainingEntryRoot .rest-mini{gap:14px}' +
+      '#trainingEntryRoot .rest-mini svg{width:76px;height:76px}' +
+      '#trainingEntryRoot .rest-mini .ring-track{stroke:#ddd2f0}' +
+      '#trainingEntryRoot .rest-mini .ring-bar{stroke:#6a4c9c;stroke-linecap:round;' +
+      'transition:stroke-dasharray .3s linear}' +
+      '#trainingEntryRoot .rest-mini strong{font-size:38px;font-weight:700;color:#4b2e83;line-height:1}' +
+      '#trainingEntryRoot .rest-mini .hint{font-size:12px;color:#8a7fa8;' +
+      'border:1px solid #d9d0ea;border-radius:999px;padding:3px 9px}' +
+      '#trainingEntryRoot .rest-bar:has(.rest-mini){animation:pnRestIn .35s ease both,pnRestBreath 2.6s ease-in-out .4s infinite}' +
+      '@keyframes pnRestBreath{0%,100%{box-shadow:0 6px 18px rgba(75,46,131,.08)}' +
+      '50%{box-shadow:0 6px 24px rgba(106,76,156,.20)}}' +
+      '#trainingEntryRoot .rest-mini strong.rest-done{background:#6a4c9c;color:#fff;' +
+      'font-size:22px;padding:10px 18px;border-radius:999px;animation:pnRestDone 1.1s ease-in-out infinite}' +
+      '@keyframes pnRestDone{0%,100%{transform:scale(1)}50%{transform:scale(1.07)}}' +
+      '#trainingEntryRoot .rest-bar .dial-wrap{max-width:12rem;margin:10px auto 2px}' +
+      '#trainingEntryRoot .dial-item{font-size:1.35rem}' +
+      '#trainingEntryRoot .dial-item.on{font-size:1.7rem;color:#4b2e83}' +
+      '@media (prefers-reduced-motion: reduce){#trainingEntryRoot .rest-bar,' +
+      '#trainingEntryRoot .rest-mini strong.rest-done{animation:none}}';
     document.head.appendChild(st);
   }
 
@@ -149,6 +191,65 @@
     return null;
   }
 
+  // セット1行へ値を書き込む（前回コピー・セット間コピー共通）
+  async function setRowValues(root, i, s, kind, mode) {
+    var fs = setRows(root)[i];
+    if (!fs) return;
+    if (kind === 'bodyweight' && s.bodyWeightSource) {
+      var radio = fs.querySelector('input[type="radio"][value="' + s.bodyWeightSource + '"]');
+      if (radio && !radio.checked) {
+        radio.click();
+        await sleep(120);
+        fs = setRows(root)[i] || fs;
+      }
+      if (s.bodyWeightSource === 'manual') setValue(baseWeightInput(fs), s.bodyWeightKg || '');
+      setValue(fieldInput(fs, 'w-adj'), s.adjustKg || '');
+    } else {
+      setValue(fieldInput(fs, 'w-kg'), s.weightKg || '');
+    }
+    if (mode === 'reps') {
+      setValue(fieldInput(fs, 'w-rep'), s.reps || '');
+    } else {
+      var ti = timeInput(fs);
+      var mm = s.minutes || '', ss = s.seconds || '';
+      if (ti && (mm !== '' || ss !== '')) {
+        setValue(ti, String(mm || '0') + ':' + String(ss || '0').padStart(2, '0'));
+      }
+    }
+    var rpe = fieldInput(fs, 'w-rpe');
+    if (rpe && typeof s.rpe === 'string') setValue(rpe, s.rpe);
+  }
+  // セット1行の現在の値を読む（履歴レコードと同じ形で返す）
+  function getRowValues(fs, kind, mode) {
+    var out = { weightKg: '', reps: '', minutes: '', seconds: '', bodyWeightSource: '', bodyWeightKg: '', adjustKg: '', rpe: '' };
+    if (!fs) return out;
+    var v = function (el) { return el ? el.value : ''; };
+    if (kind === 'bodyweight') {
+      var checked = fs.querySelector('input[type="radio"]:checked');
+      out.bodyWeightSource = checked ? checked.value : '';
+      out.bodyWeightKg = v(baseWeightInput(fs));
+      out.adjustKg = v(fieldInput(fs, 'w-adj'));
+    } else {
+      out.weightKg = v(fieldInput(fs, 'w-kg'));
+    }
+    if (mode === 'reps') {
+      out.reps = v(fieldInput(fs, 'w-rep'));
+    } else {
+      var ti = timeInput(fs);
+      var m = ti && ti.value ? ti.value.match(/(\d+)\s*[:：]\s*(\d+)/) : null;
+      if (m) { out.minutes = m[1]; out.seconds = m[2]; }
+    }
+    out.rpe = v(fieldInput(fs, 'w-rpe'));
+    return out;
+  }
+  function formKindMode(root) {
+    var selects = root.querySelectorAll('.name-row select');
+    return {
+      kind: selects[0] ? selects[0].value : 'normal',
+      mode: selects[1] ? selects[1].value : 'reps',
+    };
+  }
+
   async function fillFromRecord() {
     var ctx = detailCtx();
     if (!ctx) return false;
@@ -180,33 +281,8 @@
 
     // 3) セットごとに値を写す
     for (var i = 0; i < rec.sets.length; i++) {
-      var s = rec.sets[i] || {};
-      var rowsNow = setRows(root);
-      var fs = rowsNow[i];
-      if (!fs) break;
-      if (rec.kind === 'bodyweight' && s.bodyWeightSource) {
-        var radio = fs.querySelector('input[type="radio"][value="' + s.bodyWeightSource + '"]');
-        if (radio && !radio.checked) {
-          radio.click();
-          await sleep(120);
-          fs = setRows(root)[i] || fs;
-        }
-        if (s.bodyWeightSource === 'manual') setValue(baseWeightInput(fs), s.bodyWeightKg || '');
-        setValue(fieldInput(fs, 'w-adj'), s.adjustKg || '');
-      } else {
-        setValue(fieldInput(fs, 'w-kg'), s.weightKg || '');
-      }
-      if (rec.mode === 'reps') {
-        setValue(fieldInput(fs, 'w-rep'), s.reps || '');
-      } else {
-        var ti = timeInput(fs);
-        var mm = s.minutes || '', ss = s.seconds || '';
-        if (ti && (mm !== '' || ss !== '')) {
-          setValue(ti, String(mm || '0') + ':' + String(ss || '0').padStart(2, '0'));
-        }
-      }
-      var rpe = fieldInput(fs, 'w-rpe');
-      if (rpe && typeof s.rpe === 'string') setValue(rpe, s.rpe);
+      if (!setRows(root)[i]) break;
+      await setRowValues(root, i, rec.sets[i] || {}, rec.kind, rec.mode);
       await sleep(30);
     }
     return true;
@@ -423,6 +499,86 @@
     }
   }
 
+  // ---------- 4) セット操作 ----------
+  async function copySetTo(root, fromIdx, toIdx) {
+    var km = formKindMode(root);
+    var rows = setRows(root);
+    if (!rows[fromIdx] || !rows[toIdx]) return;
+    var vals = getRowValues(rows[fromIdx], km.kind, km.mode);
+    await setRowValues(root, toIdx, vals, km.kind, km.mode);
+    updateDiff();
+  }
+  async function applyFirstToAll(root) {
+    var rows = setRows(root);
+    for (var i = 1; i < rows.length; i++) {
+      await copySetTo(root, 0, i);
+      await sleep(30);
+    }
+    updateDiff();
+  }
+  function bulkAdjust(root, delta) {
+    var km = formKindMode(root);
+    setRows(root).forEach(function (fs) {
+      if (km.kind === 'bodyweight') {
+        var el = fieldInput(fs, 'w-adj');
+        if (!el) return;
+        var cur = el.value === '' ? 0 : num(el.value);
+        if (cur == null) return;
+        var nv = Math.round((cur + delta) * 100) / 100;
+        setValue(el, nv === 0 ? '' : (nv > 0 ? '+' + fmtKg(nv) : fmtKg(nv)));
+      } else {
+        var wEl = fieldInput(fs, 'w-kg');
+        if (!wEl) return;
+        var w = num(wEl.value);
+        if (w == null) return;
+        var nw = Math.round((w + delta) * 100) / 100;
+        if (nw <= 0) return;
+        setValue(wEl, fmtKg(nw));
+      }
+    });
+    updateDiff();
+  }
+  function ensureSetTools() {
+    var ctx = detailCtx();
+    var tools = document.getElementById(TOOLS_ID);
+    if (!ctx) { if (tools) tools.remove(); return; }
+    var root = ctx.root;
+    ensureStyle();
+    if (!tools) {
+      tools = document.createElement('div');
+      tools.id = TOOLS_ID;
+      tools.className = 'pn-set-tools';
+      var mk = function (label, fn) {
+        var b = document.createElement('button');
+        b.type = 'button';
+        b.className = 'pn-tool-btn';
+        b.textContent = label;
+        b.addEventListener('click', fn);
+        tools.appendChild(b);
+        return b;
+      };
+      mk('1セット目を全部にコピー', function () { applyFirstToAll(root); });
+      mk('全セット −2.5kg', function () { bulkAdjust(root, -2.5); });
+      mk('全セット +2.5kg', function () { bulkAdjust(root, 2.5); });
+    }
+    var anchor = document.getElementById(DIFF_ID) || document.getElementById(BAR_ID) || root.querySelector('.name-row');
+    if (anchor && tools.previousElementSibling !== anchor) anchor.insertAdjacentElement('afterend', tools);
+    var rows = setRows(root);
+    var first = tools.querySelector('button');
+    if (first) first.style.display = rows.length >= 2 ? '' : 'none';
+    rows.forEach(function (fs, i) {
+      var old = fs.querySelector('.pn-copy-prev');
+      if (i === 0) { if (old) old.remove(); return; }
+      if (old) return;
+      var b = document.createElement('button');
+      b.type = 'button';
+      b.className = 'pn-copy-prev';
+      b.textContent = '前のセットをコピー';
+      b.addEventListener('click', function () { copySetTo(root, i - 1, i); });
+      fs.appendChild(b);
+    });
+  }
+
   // ---------- 起動と監視 ----------
   var pending = false;
   function schedule() {
@@ -432,6 +588,7 @@
       pending = false;
       ensureBar();
       updateDiff();
+      ensureSetTools();
       renderPartChips();
     }, 80);
   }

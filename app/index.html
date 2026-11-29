@@ -142,6 +142,21 @@ button:disabled{opacity:.35;transform:none;cursor:default}
 .trheadparts .trchip{margin:0}
 .exchip{cursor:pointer;border:0;font:inherit}
 .exchip.on{background:var(--p600);color:#fff}
+.tredit-row{text-align:right;margin-top:8px}
+.tredit-open{background:#fff;border:1px solid #d9d0ea;color:#6a4c9c;border-radius:999px;padding:5px 14px;font-size:13px;cursor:pointer}
+.tredit{position:fixed;inset:0;background:rgba(30,20,50,.45);display:flex;align-items:flex-end;justify-content:center;z-index:60}
+.tredit.hide{display:none}
+.tredit-card{background:#fff;border-radius:20px 20px 0 0;padding:20px;width:100%;max-width:480px;max-height:88vh;overflow-y:auto}
+.tredit-card h3{margin:0 0 4px;font-size:17px}
+.tredit-date{color:#6e6878;font-size:13px;margin:0 0 12px}
+.tef{display:block;margin:0 0 12px}
+.tef span{display:block;font-size:13px;color:#6e6878;margin-bottom:4px}
+.tef input{width:100%;box-sizing:border-box;padding:10px;border:1px solid #d9d0ea;border-radius:10px;font-size:16px;background:#fff;color:inherit}
+.tredit-msg{color:#b3261e;font-size:13px;min-height:18px;margin:4px 0 8px}
+.tredit-btns{display:flex;gap:8px;justify-content:flex-end}
+.tredit-btns button{border-radius:999px;padding:11px 20px;font-size:15px;font-weight:700;cursor:pointer}
+.tredit-btns .secondary{background:#fff;border:1px solid #d9d0ea;color:#4b2e83}
+.tredit-btns .primary{background:#6a4c9c;border:0;color:#fff}
 .trmemo{color:var(--sub);border-left:3px solid var(--p200);padding-left:10px}
 .kv{display:flex;justify-content:space-between;padding:9px 0;border-top:1px solid var(--line);font-size:13px}
 .kv:first-child{border-top:none;padding-top:2px}
@@ -541,6 +556,20 @@ body::before{top:var(--top,0px)}
   <div class="card"><h3><span>%表</span></h3><table class="rmt" id="rmPct"></table></div>
   <div class="card"><h3><span>回数表</span><span class="num">目安</span></h3><table class="rmt" id="rmReps"></table></div>
 </section>
+</div>
+
+<div id="trEdit" class="tredit hide" role="dialog" aria-modal="true" aria-label="トレーニング記録の編集">
+  <div class="tredit-card">
+    <h3>トレーニングを編集</h3>
+    <p class="tredit-date num" id="teDate"></p>
+    <label class="tef"><span>開始時刻</span><input type="time" id="teStart"></label>
+    <label class="tef"><span>終了時刻</span><input type="time" id="teEnd"></label>
+    <label class="tef"><span>部位（・区切り）</span><input type="text" id="tePart" list="teParts" maxlength="60" placeholder="胸・三頭">
+      <datalist id="teParts"><option value="胸"></option><option value="背中"></option><option value="脚"></option><option value="腕"></option><option value="肩"></option><option value="腹筋"></option><option value="胸・三頭"></option><option value="背中・二頭"></option></datalist></label>
+    <label class="tef"><span>メモ</span><input type="text" id="teMemo" maxlength="200"></label>
+    <p class="tredit-msg" id="teMsg"></p>
+    <div class="tredit-btns"><button type="button" id="teCancel" class="secondary">キャンセル</button><button type="button" id="teSave" class="primary">保存する</button></div>
+  </div>
 </div>
 
 <nav class="nav">
@@ -1774,7 +1803,8 @@ function paintDay(){
   $('wAm').textContent=row.am!=null?fmt1(row.am)+' kg':'未記録';
   $('wPm').textContent=row.pm!=null?fmt1(row.pm)+' kg':'未記録';
   const tr=d.training.filter(t=>t.date===k);
-  $('train').innerHTML=tr.length?tr.map(trainDayHtml).join(''):'<div class="empty">記録なし</div>';
+  teList=tr;
+  $('train').innerHTML=tr.length?tr.map((t,i)=>trainDayHtml(t,i)).join(''):'<div class="empty">記録なし</div>';
   $('mealTitle').textContent='食事（'+meals.length+'件）';
   $('meals').innerHTML=meals.length?meals.map(mealItem).join(''):'<div class="empty">この日の食事はまだ記録されていません</div>';
 }
@@ -1866,7 +1896,7 @@ function paintList(){
   body.innerHTML=html;
 }
 // 日ビューのトレーニング欄：一覧タブの日カードと同じ部品（部位チップ・メタ・種目ごとのセット表）で出す。
-function trainDayHtml(t){
+function trainDayHtml(t,i){
   const isOff=t.kind==='オフ',m=trMins(t),ex=t.detail?trParse(t.detail):null;
   const meta=[t.start?esc(t.start)+'〜':'',m!=null?esc(trDur(m)):'',t.sets!=null?esc(t.sets)+' sets':''].filter(Boolean).join(' ・ ');
   const parts=trParts(t.part);
@@ -1877,6 +1907,7 @@ function trainDayHtml(t){
       +e.sets.map((x,i)=>'<li><span>set '+(i+1)+'：'+esc(trSetText(e,x))+'</span>'+(trMemo(x)?'<span class="trnote">'+TR_MEMO_ICON+esc(trMemo(x))+'</span>':'')+'</li>').join('')+'</ul></div>').join('')
       :(t.detail?'<p class="trdetail">'+esc(t.detail)+'</p>':''))
     +(t.memo?'<p class="trmemo">'+esc(t.memo)+'</p>':'')
+    +(!DEMO&&!isOff?'<div class="tredit-row"><button type="button" class="tredit-open" data-tedit="'+i+'">編集</button></div>':'')
     +'</div>';
 }
 // ---------- トレーニング記録の表示（ここから） ----------
@@ -2022,6 +2053,118 @@ function exListHtml(){
 }
 document.addEventListener('click',e=>{const b=e.target.closest?e.target.closest('[data-ex]'):null;if(b){exSel=b.dataset.ex;paintList();}});
 // ---------- 種目別の推移（ここまで） ----------
+// ---------- トレーニング記録の編集（ここから） ----------
+// 保存済みの記録をシート上で直接直す（開始・終了時刻、部位、メモ）。
+// 対象の行は日付・内訳・部位・開始・メモが全部一致する1行だけに限定し、特定できなければ何もしない。
+// 書き込みは行の更新＋監査ログへの「変更」追加を1回にまとめ、読み戻して確かめてから完了とする。
+let teList=[],teCur=null;
+const te$=id=>document.getElementById(id);
+const teNum=c=>gHas(c)&&typeof c.userEnteredValue.numberValue==='number'?c.userEnteredValue.numberValue:null;
+function teAddMin(hm,min){const p=String(hm).split(':');const s=(+p[0])*60+(+p[1])+min;return pad(Math.floor(s/60)%24)+':'+pad(s%60);}
+function teOpen(i){
+  const t=teList[i];if(!t)return;teCur=t;
+  te$('teDate').textContent=dayLabel(t.date)+' ・ '+(t.kind||'トレーニング');
+  te$('teStart').value=t.start||'';
+  te$('teEnd').value=(t.start&&t.minutes!=null)?teAddMin(t.start,t.minutes):'';
+  te$('tePart').value=t.part||'';
+  te$('teMemo').value=t.memo||'';
+  te$('teMsg').textContent='';
+  te$('trEdit').classList.remove('hide');
+}
+function teClose(){te$('trEdit').classList.add('hide');teCur=null;}
+document.addEventListener('click',e=>{
+  const b=e.target&&e.target.closest?e.target.closest('[data-tedit]'):null;
+  if(b){teOpen(+b.dataset.tedit);return;}
+  if(!e.target||!e.target.id)return;
+  if(e.target.id==='teCancel'||e.target.id==='trEdit')teClose();
+  else if(e.target.id==='teSave')teSave();
+});
+// 読み取ったセルを、書き込み用セルとしてそのまま組み直す（値と表示形式を保つ）
+function teKeepCell(c){
+  if(!gHas(c))return {};
+  const uv=c.userEnteredValue,out={userEnteredValue:{}};
+  ['stringValue','numberValue','boolValue'].forEach(k=>{if(uv[k]!==undefined)out.userEnteredValue[k]=uv[k];});
+  if(c.userEnteredFormat)out.userEnteredFormat=c.userEnteredFormat;
+  return out;
+}
+// 監査JSON用に、読み取った行を保存時の並び（文字列・数値）へ戻す
+function teRowValues(r){
+  return r.map((c,i)=>{
+    if(!gHas(c))return '';
+    const uv=c.userEnteredValue;
+    if(typeof uv.numberValue==='number')return G_TR_KIND[i]?gSerialText(uv.numberValue,G_TR_KIND[i]==='t'):uv.numberValue;
+    if(typeof uv.stringValue==='string')return uv.stringValue;
+    if(typeof uv.boolValue==='boolean')return uv.boolValue;
+    return '';
+  });
+}
+async function teSave(){
+  const t=teCur;if(!t)return;
+  const msg=m=>{te$('teMsg').textContent=m;};
+  if(PN_STOP()){msg(G_STOP_MSG);return;}
+  if(DEMO||!gExBind){msg('この表示では編集できません');return;}
+  const start=te$('teStart').value,end=te$('teEnd').value;
+  const part=te$('tePart').value.trim(),memo=te$('teMemo').value.trim();
+  if((start&&!end)||(!start&&end)){msg('開始時刻と終了時刻は両方入れてください');return;}
+  let minutes=t.minutes;
+  if(start&&end){
+    const a=start.split(':'),b=end.split(':');
+    minutes=((+b[0])*60+(+b[1]))-((+a[0])*60+(+a[1]));
+    if(!(minutes>0)){msg('終了時刻は開始時刻より後にしてください');return;}
+  }
+  const sid=gExBind.id;
+  const locks=gTrLocks();
+  if(!locks){msg('このブラウザーでは同時の保存を防げないため、保存していません');return;}
+  const btn=te$('teSave');btn.disabled=true;
+  try{
+    await locks.request('pn-bridge-save:'+sid,{mode:'exclusive'},async()=>{
+      let s;try{s=await gTrRead(sid);}catch(e){msg('シートを読めなかったため、保存していません');return;}
+      if(s.narrow||!s.tr||!s.au){msg('シートのタブを確認できないため、保存していません');return;}
+      const hits=[];
+      for(let i=1;i<s.tr.rows.length;i++){
+        const r=s.tr.rows[i];
+        if(gCellDay(r[1])!==t.date)continue;
+        if(gStrOf(r[13])!==(t.detail||''))continue;
+        if(gStrOf(r[3])!==(t.part||''))continue;
+        if(gStrOf(r[6]).slice(0,5)!==(t.start||''))continue;
+        if(gStrOf(r[7])!==(t.memo||''))continue;
+        const mn=teNum(r[4]);
+        if(mn!=null&&t.minutes!=null&&mn!==t.minutes)continue;
+        hits.push(i);
+      }
+      if(hits.length!==1){msg('対象の記録を特定できませんでした（'+hits.length+'件）。シートで直接直してください');return;}
+      const idx=hits[0],old=s.tr.rows[idx];
+      const oldVals=teRowValues(old),newVals=oldVals.slice();
+      newVals[3]=part;newVals[7]=memo;
+      if(start){newVals[6]=start;newVals[4]=minutes;newVals[5]=minutes/60;}
+      const now=new Date();
+      const nowText=now.getFullYear()+'-'+pad(now.getMonth()+1)+'-'+pad(now.getDate())+' '+pad(now.getHours())+':'+pad(now.getMinutes())+':'+pad(now.getSeconds());
+      newVals[10]=nowText;
+      const cells=newVals.map((v,i)=>{
+        if(i===10)return gDV(gSerialTime(nowText),'t');
+        if(i===1||i===9||i===8)return teKeepCell(old[i]);
+        if(i===4||i===5)return v===''||v==null?{}:{userEnteredValue:{numberValue:v}};
+        return gCV(v);
+      });
+      const recId=gStrOf(old[0]);
+      const evId='EV-EDIT-'+Array.from({length:8},()=>'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'[Math.floor(Math.random()*32)]).join('');
+      const auCells=[gCV(evId),gDV(gSerialTime(nowText),'t'),gCV('変更'),gCV(G_TR_TAB),gCV(recId),gCV(JSON.stringify(oldVals)),gCV(JSON.stringify(newVals)),gCV('アプリ'),gCV('成功')];
+      const body=JSON.stringify({requests:[
+        {updateCells:{range:{sheetId:s.tr.sheetId,startRowIndex:idx,endRowIndex:idx+1,startColumnIndex:0,endColumnIndex:14},rows:[{values:cells}],fields:G_FIELDS}},
+        {appendCells:{sheetId:s.au.sheetId,rows:[{values:auCells}],fields:G_FIELDS}}]});
+      try{await gFetch(gSsBase(sid)+':batchUpdate',{method:'POST',body});}
+      catch(e){msg('保存できませんでした（'+(e&&e.message||'通信エラー')+'）');return;}
+      let s2=null;try{s2=await gTrRead(sid);}catch(_){}
+      const nr=s2&&s2.tr?s2.tr.rows[idx]:null;
+      if(!nr||gStrOf(nr[3])!==part||gStrOf(nr[7])!==memo||(start&&gStrOf(nr[6]).slice(0,5)!==start)){
+        msg('保存できたか確かめられませんでした。シートを直接確かめてください');return;
+      }
+      teClose();
+      try{const rp=refresh();if(rp&&rp.catch)rp.catch(()=>{});}catch(_){}
+    });
+  }finally{btn.disabled=false;}
+}
+// ---------- トレーニング記録の編集（ここまで） ----------
 // ---------- トレーニング記録の表示（ここまで） ----------
 const avgDays=d=>d.days.filter(r=>r.kcal!=null).length;
 function avgRows(d){
