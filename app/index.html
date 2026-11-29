@@ -153,6 +153,18 @@ button:disabled{opacity:.35;transform:none;cursor:default}
 .tef span{display:block;font-size:13px;color:#6e6878;margin-bottom:4px}
 .tef input{width:100%;box-sizing:border-box;padding:10px;border:1px solid #d9d0ea;border-radius:10px;font-size:16px;background:#fff;color:inherit}
 .tredit-msg{color:#b3261e;font-size:13px;min-height:18px;margin:4px 0 8px}
+.te-sets h4{margin:14px 0 6px;font-size:14px}
+.te-ex{margin:0 0 12px}
+.te-ex-name{font-size:14px;font-weight:700;margin:0 0 4px}
+.te-setrow{display:flex;align-items:center;gap:6px;margin:0 0 6px;flex-wrap:wrap}
+.te-setrow .te-setno{font-size:12px;color:#6e6878;flex:0 0 46px}
+.te-setrow label{display:flex;align-items:center;gap:3px;font-size:12px;color:#6e6878}
+.te-setrow input{width:54px;box-sizing:border-box;padding:7px 6px;border:1px solid #d9d0ea;border-radius:8px;font-size:15px;background:#fff;color:inherit}
+.te-setrow input.te-w-txt{width:72px}
+.te-setrow input.te-memo-in{flex:1 1 80px;width:auto}
+.te-mini{padding:5px 10px;border:1px solid #d9d0ea;border-radius:999px;background:#fff;color:#4b2e83;font-size:12px;cursor:pointer}
+.te-mini:disabled{opacity:.4;cursor:default}
+.te-setdel{margin-left:auto}
 .tredit-btns{display:flex;gap:8px;justify-content:flex-end}
 .tredit-btns button{border-radius:999px;padding:11px 20px;font-size:15px;font-weight:700;cursor:pointer}
 .tredit-btns .secondary{background:#fff;border:1px solid #d9d0ea;color:#4b2e83}
@@ -569,6 +581,7 @@ body::before{top:var(--top,0px)}
     <label class="tef"><span>部位（・区切り）</span><input type="text" id="tePart" list="teParts" maxlength="60" placeholder="胸・三頭">
       <datalist id="teParts"><option value="胸"></option><option value="背中"></option><option value="脚"></option><option value="腕"></option><option value="肩"></option><option value="腹筋"></option><option value="胸・三頭"></option><option value="背中・二頭"></option></datalist></label>
     <label class="tef"><span>メモ</span><input type="text" id="teMemo" maxlength="200"></label>
+    <div class="te-sets" id="teSets"></div>
     <p class="tredit-msg" id="teMsg"></p>
     <div class="tredit-btns"><button type="button" id="teDelete" class="danger">この記録を削除</button><button type="button" id="teCancel" class="secondary">キャンセル</button><button type="button" id="teSave" class="primary">保存する</button></div>
   </div>
@@ -2121,10 +2134,92 @@ function teOpen(i){
   te$('teEnd').value=(t.start&&t.minutes!=null)?teAddMin(t.start,t.minutes):'';
   te$('tePart').value=t.part||'';
   te$('teMemo').value=t.memo||'';
+  teEx=null;
+  if(t.detail&&t.kind!=='オフ'){
+    const parsed=trParse(t.detail);
+    if(parsed)teEx=parsed.map(e=>({name:e.name,kind:e.kind,mode:e.mode,sets:e.sets.map(x=>teParseFrag(e,x))}));
+  }
+  teRenderSets();
   te$('teMsg').textContent='';
   te$('trEdit').classList.remove('hide');
 }
 function teClose(){te$('trEdit').classList.add('hide');teCur=null;}
+// ---------- セット内訳の編集 ----------
+// 内訳テキストを項目（ラベル＋値）へ分解し、値を直して同じ書式へ戻す。単位は値から外して持ち、戻すときに付け直す。
+// 分からない断片は raw のまま保持し、編集対象にしない（書式を壊さないため）。
+let teEx=null;
+function teParseFrag(ex,frag){
+  const segs=String(frag).split('／');const fields=[];
+  segs.forEach((sg,idx)=>{
+    if(ex.kind==='自重'&&idx===0){
+      if(sg==='自重のみ'){fields.push({label:'体重',value:'',fixed:'自重のみ'});return;}
+      const m=sg.match(/^体重 ([^（]+)（手入力）$/);
+      if(m){fields.push({label:'体重',value:m[1]==='—'?'':m[1].replace(/kg$/,''),manual:true});return;}
+      fields.push({label:'',value:'',raw:sg});return;
+    }
+    const m=sg.match(/^([^ ]+) ([\s\S]*)$/);
+    if(!m){fields.push({label:'',value:'',raw:sg});return;}
+    let v=m[2]==='—'?'':m[2];
+    if(m[1]==='重量')v=v.replace(/kg$/,'');
+    if(m[1]==='回数')v=v.replace(/回$/,'');
+    fields.push({label:m[1],value:v});
+  });
+  return fields;
+}
+function teFragText(fields){
+  const parts=[];
+  fields.forEach(f=>{
+    if(f.raw!=null){parts.push(f.raw);return;}
+    const v=String(f.value==null?'':f.value).trim();
+    if(f.label==='体重'){
+      if(f.fixed){parts.push(f.fixed);return;}
+      parts.push(v===''?'体重 —（手入力）':'体重 '+v+'kg（手入力）');return;
+    }
+    if(f.label==='重量'){parts.push(v===''?'重量 —':'重量 '+v+'kg');return;}
+    if(f.label==='回数'){parts.push(v===''?'回数 —':'回数 '+v+'回');return;}
+    if(f.label==='分'){parts.push(v===''?'分 —':'分 '+v);return;}
+    if(f.label==='秒'){parts.push(v===''?'秒 —':'秒 '+v);return;}
+    if(f.label==='RPE'){parts.push(v===''?'RPE —':'RPE '+v);return;}
+    if(f.label==='加重・補助'){if(v!=='')parts.push('加重・補助 '+v);return;}
+    if(f.label==='メモ'){if(v!=='')parts.push('メモ '+v);return;}
+    parts.push(f.label+' '+(v===''?'—':v));
+  });
+  return parts.join('／');
+}
+function teDetailText(){
+  return teEx.map(e=>e.name+'（'+e.kind+'・'+e.mode+'）：'+e.sets.map((s,i)=>'セット'+(i+1)+' '+teFragText(s)).join('、')).join('／');
+}
+function teRenderSets(){
+  const box=te$('teSets');if(!box)return;box.innerHTML='';
+  if(!teEx)return;
+  const h=document.createElement('h4');h.textContent='セット内訳';box.appendChild(h);
+  teEx.forEach((e,ei)=>{
+    const wrap=document.createElement('div');wrap.className='te-ex';
+    const nm=document.createElement('p');nm.className='te-ex-name';nm.textContent=e.name;wrap.appendChild(nm);
+    e.sets.forEach((fields,si)=>{
+      const row=document.createElement('div');row.className='te-setrow';
+      const no=document.createElement('span');no.className='te-setno';no.textContent='セット'+(si+1);row.appendChild(no);
+      fields.forEach(f=>{
+        if(f.raw!=null||f.fixed)return;
+        const lab=document.createElement('label');lab.appendChild(document.createTextNode(f.label));
+        const inp=document.createElement('input');
+        inp.type='text';inp.value=f.value;
+        if(f.label==='メモ')inp.className='te-memo-in';
+        else if(f.label==='加重・補助')inp.className='te-w-txt';
+        else inp.inputMode='decimal';
+        inp.addEventListener('input',()=>{f.value=inp.value;});
+        lab.appendChild(inp);row.appendChild(lab);
+      });
+      const del=document.createElement('button');del.type='button';del.className='te-mini te-setdel';del.textContent='セットを削除';
+      del.disabled=e.sets.length<=1;
+      del.addEventListener('click',()=>{e.sets.splice(si,1);teRenderSets();});
+      row.appendChild(del);wrap.appendChild(row);
+    });
+    const add=document.createElement('button');add.type='button';add.className='te-mini';add.textContent='＋ セットを追加';
+    add.addEventListener('click',()=>{e.sets.push(e.sets[e.sets.length-1].map(f=>Object.assign({},f)));teRenderSets();});
+    wrap.appendChild(add);box.appendChild(wrap);
+  });
+}
 document.addEventListener('click',e=>{
   const b=e.target&&e.target.closest?e.target.closest('[data-tedit]'):null;
   if(b){teOpen(+b.dataset.tedit);return;}
@@ -2169,6 +2264,17 @@ async function teSave(){
     minutes=((+b[0])*60+(+b[1]))-((+a[0])*60+(+a[1]));
     if(!(minutes>0)){msg('終了時刻は開始時刻より後にしてください');return;}
   }
+  let newDetail=null,totalSets=null;
+  if(teEx){
+    const numLabels=['重量','回数','分','秒','RPE','体重'];
+    for(const e of teEx)for(const s of e.sets)for(const f of s){
+      if(numLabels.indexOf(f.label)>=0&&String(f.value).trim()!==''&&!/^\d+(\.\d+)?$/.test(String(f.value).trim())){
+        msg('セット内訳の「'+f.label+'」には数字を入れてください');return;
+      }
+    }
+    const nd=teDetailText();
+    if(nd!==(t.detail||'')){newDetail=nd;totalSets=teEx.reduce((a,e)=>a+e.sets.length,0);}
+  }
   const sid=gExBind.id;
   const locks=gTrLocks();
   if(!locks){msg('このブラウザーでは同時の保存を防げないため、保存していません');return;}
@@ -2193,6 +2299,7 @@ async function teSave(){
       const idx=hits[0],old=s.tr.rows[idx];
       const oldVals=teRowValues(old),newVals=oldVals.slice();
       newVals[3]=part;newVals[7]=memo;
+      if(newDetail!=null){newVals[12]=totalSets;newVals[13]=newDetail;}
       if(start){newVals[6]=start;newVals[4]=minutes;newVals[5]=minutes/60;}
       const now=new Date();
       const nowText=now.getFullYear()+'-'+pad(now.getMonth()+1)+'-'+pad(now.getDate())+' '+pad(now.getHours())+':'+pad(now.getMinutes())+':'+pad(now.getSeconds());
@@ -2215,7 +2322,7 @@ async function teSave(){
       gModTicketClear();
       let s2=null;try{s2=await gTrRead(sid);}catch(_){}
       const nr=s2&&s2.tr?s2.tr.rows[idx]:null;
-      if(!nr||gStrOf(nr[3])!==part||gStrOf(nr[7])!==memo||(start&&gStrOf(nr[6]).slice(0,5)!==start)){
+      if(!nr||gStrOf(nr[3])!==part||gStrOf(nr[7])!==memo||(start&&gStrOf(nr[6]).slice(0,5)!==start)||(newDetail!=null&&gStrOf(nr[13])!==newDetail)){
         msg('保存できたか確かめられませんでした。シートを直接確かめてください');return;
       }
       teClose();
