@@ -140,6 +140,8 @@ button:disabled{opacity:.35;transform:none;cursor:default}
 .trday2+.trday2{border-top:1px solid var(--line);margin-top:14px;padding-top:12px}
 .trheadparts{display:flex;flex-wrap:wrap;gap:6px}
 .trheadparts .trchip{margin:0}
+.exchip{cursor:pointer;border:0;font:inherit}
+.exchip.on{background:var(--p600);color:#fff}
 .trmemo{color:var(--sub);border-left:3px solid var(--p200);padding-left:10px}
 .kv{display:flex;justify-content:space-between;padding:9px 0;border-top:1px solid var(--line);font-size:13px}
 .kv:first-child{border-top:none;padding-top:2px}
@@ -1541,7 +1543,7 @@ if(GCLIENT&&!DEMO){
 }
 
 
-const TYPES=['選択日の食事','日別まとめ','食事','朝夜体重','月曜体組成','レシピ','トレーニング'];
+const TYPES=['選択日の食事','日別まとめ','食事','朝夜体重','月曜体組成','レシピ','トレーニング','種目別'];
 const WD='日月火水木金土';
 const LS_OLD='pn.app.month'; // 以前の保存形式（今月だけ）
 const LSM=DEMO?null:gExCacheKey(); // 読み込んだ月をすべて保存しておき、次に開いたときすぐ出す
@@ -1829,7 +1831,7 @@ function drawCal(){
 function paintList(){
   const ym=S.listYm;$('listMonth').textContent=ymLabel(ym);
   $('tabs').innerHTML=TYPES.map(t=>`<button data-t="${t}" class="${t===S.type?'on':''}">${t}</button>`).join('');
-  const sb=$('sortBtn');sb.textContent=S.desc?'↓ 新しい順':'↑ 古い順';sb.classList.toggle('off',S.type==='選択日の食事'||S.type==='レシピ');
+  const sb=$('sortBtn');sb.textContent=S.desc?'↓ 新しい順':'↑ 古い順';sb.classList.toggle('off',S.type==='選択日の食事'||S.type==='レシピ'||S.type==='種目別');
   const byDate=(a,b)=>a<b?(S.desc?1:-1):a>b?(S.desc?-1:1):0;
   const body=$('listBody');
   const dk=S.type==='選択日の食事'?S.date:null;
@@ -1858,6 +1860,8 @@ function paintList(){
     html=card('レシピ（最新版）',d.recipes.length?d.recipes.map(r=>`<div class="item"><span class="tag y">v${esc(r.ver)}</span><div class="body">${esc(r.name)}<small class="num">${r.kcal!=null?'1食 '+fmt(r.kcal)+' kcal ・P '+fmt(r.p)+' / F '+fmt(r.f)+' / C '+fmt(r.c):'栄養未確定'} ・${esc(r.servings||'—')}食分<br>${esc(r.status)}</small></div></div>`).join(''):'<div class="empty">レシピはまだありません</div>');
   }else if(S.type==='トレーニング'){
     html=trListHtml(d,byDate);
+  }else if(S.type==='種目別'){
+    html=exListHtml();
   }
   body.innerHTML=html;
 }
@@ -1923,6 +1927,12 @@ function trListHtml(d,byDate){
     +'<div><b class="num">'+offDays+'</b><span>オフの日</span></div>'
     +'<div><b class="num">'+(mins.length?esc(trDur(total)):'—')+'</b><span>記録された時間の合計</span></div></div>'
     +(top.length?'<div class="trchips">'+top.map(p=>'<span class="trchip">'+esc(p)+' <b class="num">'+cnt[p]+'</b>回</span>').join('')+'</div>':'')+'</div>';
+  // 週ごとの総ボリューム（日曜始まり。重量×回数、自重は当日の体重＋加重、時間制は除く）
+  const dayW={};d.days.forEach(r=>{dayW[r.date]=r.am!=null?r.am:r.pm;});
+  const wk={};
+  on.forEach(t=>{const v=trVolSession(t,dayW);if(v==null)return;const sun=addDays(t.date,-parse(t.date).getUTCDay());(wk[sun]=wk[sun]||[]).push(v);});
+  const wks=Object.keys(wk).sort();
+  if(wks.length)h+='<div class="card"><h3><span>週ごとのボリューム</span></h3>'+wks.map(sun=>'<div class="item"><div class="body">'+sun.slice(5).replace('-','/')+'〜'+addDays(sun,6).slice(5).replace('-','/')+'</div><span class="k num">'+fmt(Math.round(wk[sun].reduce((a,b)=>a+b,0)))+' kg</span></div>').join('')+'</div>';
   ts.forEach(t=>{
     const isOff=t.kind==='オフ',m=trMins(t),ex=t.detail?trParse(t.detail):null;
     const meta=[t.start?esc(t.start)+'〜':'',m!=null?esc(trDur(m)):'',t.sets!=null?esc(t.sets)+' sets':''].filter(Boolean).join(' ・ ');
@@ -1936,6 +1946,82 @@ function trListHtml(d,byDate){
   });
   return h;
 }
+// セット内訳の断片から数値を取り出す（w=実効重量kg・r=回数・sec=時間制の秒数。取れないものは null）
+function trSetNums(ex,x,dayW){
+  const v=l=>{const m=String(x).match(new RegExp('(?:^|／)'+l+' ([^／]+)'));return m&&m[1]!=='—'?m[1]:'';};
+  const num=s=>{const n=parseFloat(String(s).replace(/kg$/,'').replace(/回$/,''));return Number.isFinite(n)?n:null;};
+  let w=null;const r=num(v('回数'));
+  if(ex.kind==='通常'){w=num(v('重量'));}
+  else{const bw=String(x).match(/^体重 ([^（]+)（手入力）/),adj=num(v('加重・補助'));
+    if(bw)w=num(bw[1])+(adj||0);else if(dayW!=null)w=dayW+(adj||0);}
+  const sec=ex.mode==='時間制'?(Number(v('分')||0)*60+Number(v('秒')||0)):null;
+  return {w:w,r:r,sec:sec};
+}
+// 1回の記録の総ボリューム（重量×回数の合計kg。自重は当日の体重＋加重。時間制・数値が取れないセットは除く）
+function trVolSession(t,dayW){
+  if(!t.detail)return null;const ex=trParse(t.detail);if(!ex)return null;
+  let tot=0,any=false;
+  ex.forEach(e=>{if(e.mode!=='回数制')return;e.sets.forEach(x=>{const n=trSetNums(e,x,dayW[t.date]);if(n.w!=null&&n.r!=null){tot+=n.w*n.r;any=true;}});});
+  return any?tot:null;
+}
+// ---------- 種目別の推移（ここから） ----------
+let exSel=null;
+function exCollect(){
+  const map=new Map();
+  for(let ym=S.year+'-01';ym<=S.listYm;ym=addMonth(ym,1)){
+    const d=S.cache[ym];if(!d){need(ym,true);continue;}
+    const dayW={};d.days.forEach(r=>{dayW[r.date]=r.am!=null?r.am:r.pm;});
+    d.training.forEach(t=>{
+      if(t.kind==='オフ'||!t.detail)return;const ex=trParse(t.detail);if(!ex)return;
+      ex.forEach(e=>{
+        const rec={date:t.date,kind:e.kind,mode:e.mode,raw:e,topW:null,topRM:null,topR:null,totSec:null};
+        e.sets.forEach(x=>{const n=trSetNums(e,x,dayW[t.date]);
+          if(n.r!=null&&(rec.topR==null||n.r>rec.topR))rec.topR=n.r;
+          if(n.w!=null&&(rec.topW==null||n.w>rec.topW))rec.topW=n.w;
+          if(n.w!=null&&n.r!=null&&e.kind==='通常'){const rm=trRM(n.w+'kg',n.r+'回');if(rm!=null&&(rec.topRM==null||rm>rec.topRM))rec.topRM=rm;}
+          if(n.sec!=null)rec.totSec=(rec.totSec||0)+n.sec;});
+        if(!map.has(e.name))map.set(e.name,[]);
+        map.get(e.name).push(rec);});
+    });
+  }
+  return map;
+}
+function exListHtml(){
+  const map=exCollect();
+  const names=[...map.keys()].sort((a,b)=>map.get(b).length-map.get(a).length||a.localeCompare(b,'ja'));
+  if(!names.length)return '<div class="card"><h3><span>種目別</span></h3><div class="empty">種目別の記録はまだありません</div></div>';
+  if(!exSel||!map.has(exSel))exSel=names[0];
+  const recs=map.get(exSel).slice().sort((a,b)=>a.date<b.date?-1:1);
+  const metric=recs.some(r=>r.topRM!=null)?'rm':recs.some(r=>r.topR!=null)?'reps':'time';
+  const val=r=>metric==='rm'?r.topRM:metric==='reps'?r.topR:r.totSec;
+  const byD={};recs.forEach(r=>{const v=val(r);if(v!=null&&(byD[r.date]==null||v>byD[r.date]))byD[r.date]=v;});
+  const dates=Object.keys(byD).sort(),vs=dates.map(k=>byD[k]);
+  const unit=metric==='rm'?'kg':metric==='reps'?'回':'';
+  const fmtV=v=>metric==='time'?Math.floor(v/60)+':'+String(v%60).padStart(2,'0'):(Math.round(v*10)/10)+unit;
+  const W=330,H=170,L=34,R=8,T=10,B=22;
+  let lo=Math.min(...vs),hi=Math.max(...vs);if(lo===hi){lo-=1;hi+=1;}
+  const pv=(hi-lo)*0.15;lo-=pv;hi+=pv;
+  const X=i=>dates.length===1?L+(W-L-R)/2:L+(W-L-R)*(i/(dates.length-1));
+  const Y=v=>T+(H-T-B)*(1-(v-lo)/(hi-lo));
+  let s='';
+  for(let i=0;i<=4;i++){const v=lo+(hi-lo)*i/4;s+='<line x1="'+L+'" x2="'+(W-R)+'" y1="'+Y(v)+'" y2="'+Y(v)+'" stroke="#f0ecf6"/><text x="'+(L-5)+'" y="'+(Y(v)+3.5)+'" font-size="9.5" text-anchor="end" fill="#6e6878">'+fmtV(v)+'</text>';}
+  if(dates.length)s+='<text x="'+X(0)+'" y="'+(H-6)+'" font-size="9.5" text-anchor="middle" fill="#6e6878">'+dates[0].slice(5).replace('-','/')+'</text>'
+    +(dates.length>1?'<text x="'+X(dates.length-1)+'" y="'+(H-6)+'" font-size="9.5" text-anchor="middle" fill="#6e6878">'+dates[dates.length-1].slice(5).replace('-','/')+'</text>':'');
+  if(vs.length>1)s+='<polyline fill="none" stroke="#6a4c9c" stroke-width="2.2" stroke-linejoin="round" points="'+vs.map((v,i)=>X(i)+','+Y(v)).join(' ')+'"/>';
+  s+=vs.map((v,i)=>'<circle cx="'+X(i)+'" cy="'+Y(v)+'" r="3.2" fill="#6a4c9c"/>').join('');
+  const latest=vs[vs.length-1],best=Math.max(...vs);
+  const stat=metric==='rm'?'推定1RM':metric==='reps'?'最大回数':'合計時間';
+  let h='<div class="card"><h3><span>種目別</span><span class="num">'+recs.length+'回</span></h3>'
+    +'<div class="trchips">'+names.map(n=>'<button type="button" class="trchip exchip'+(n===exSel?' on':'')+'" data-ex="'+esc(n)+'">'+esc(n)+'</button>').join('')+'</div>'
+    +'<p class="trmeta num">'+stat+'：最大 '+fmtV(best)+' ・ 直近 '+fmtV(latest)+'</p></div>';
+  h+='<div class="card"><h3><span>'+esc(exSel)+'</span><span class="num">'+stat+'</span></h3>'
+    +'<svg viewBox="0 0 '+W+' '+H+'" width="100%" role="img" aria-label="'+esc(exSel)+'の'+stat+'の推移">'+s+'</svg></div>';
+  h+='<div class="card"><h3><span>記録</span></h3>'+recs.slice().reverse().map(r=>'<div class="trex"><p class="trexname">'+dayLabel(r.date)+'</p><ul class="trsets num">'
+    +r.raw.sets.map((x,i)=>'<li><span>set '+(i+1)+'：'+esc(trSetText(r.raw,x))+'</span>'+(trMemo(x)?'<span class="trnote">'+TR_MEMO_ICON+esc(trMemo(x))+'</span>':'')+'</li>').join('')+'</ul></div>').join('')+'</div>';
+  return h;
+}
+document.addEventListener('click',e=>{const b=e.target.closest?e.target.closest('[data-ex]'):null;if(b){exSel=b.dataset.ex;paintList();}});
+// ---------- 種目別の推移（ここまで） ----------
 // ---------- トレーニング記録の表示（ここまで） ----------
 const avgDays=d=>d.days.filter(r=>r.kcal!=null).length;
 function avgRows(d){
@@ -1946,6 +2032,26 @@ function avgRows(d){
 }
 
 // ---------- グラフ ----------
+// 朝体重の直近のペース（前月分も読み込んで最大35日分で計算）。目標まで届く見込みがあれば週数も添える。
+function weightPace(ym,d,tgt){
+  const prevYm=addMonth(ym,-1),prev=S.cache[prevYm];need(prevYm,true);
+  const pts=[];
+  [prev,d].forEach(dd=>{if(dd)dd.days.forEach(r=>{if(r.am!=null)pts.push([r.date,r.am]);});});
+  pts.sort((a,b)=>a[0]<b[0]?-1:1);
+  if(pts.length<2)return '';
+  const last=pts[pts.length-1];
+  const from=pts.filter(p=>(parse(last[0])-parse(p[0]))/86400000<=35);
+  if(from.length<2)return '';
+  const first=from[0],days=(parse(last[0])-parse(first[0]))/86400000;
+  if(days<7)return '';
+  const pace=(last[1]-first[1])/(days/7);
+  let s=' ・ ペース '+(pace>0?'+':'')+(Math.round(pace*100)/100)+' kg/週';
+  if(tgt!=null&&Math.abs(tgt-last[1])>=0.05&&pace!==0&&(tgt-last[1])*pace>0){
+    const w=Math.round((tgt-last[1])/pace);
+    if(w>=1&&w<=52)s+=' ・ 目標まで約'+w+'週';
+  }
+  return s;
+}
 function paintGraph(){
   const ym=S.graphYm;$('gMonth').textContent=ymLabel(ym);
   const d=need(ym);
@@ -1967,7 +2073,7 @@ function paintGraph(){
   if(tgt!=null)s+=`<line x1="${L}" x2="${W-R}" y1="${y(tgt)}" y2="${y(tgt)}" stroke="#9a82c4" stroke-dasharray="5 4"/>`;
   s+=line('am','#6a4c9c')+line('pm','#d55e00');
   $('chartW').innerHTML=`<svg viewBox="0 0 ${W} ${H}" width="100%" role="img" aria-label="体重の推移">${s}</svg>`+(vals.length?'':'<div class="empty">この月の体重記録はまだありません</div>');
-  $('gW').textContent='目標 '+fmt1(tgt)+' kg';
+  $('gW').textContent='目標 '+fmt1(tgt)+' kg'+weightPace(ym,d,tgt);
   // カロリー
   const goal=d.settings.kcal||0,kv=[];for(let i=0;i<n;i++)kv.push(day(i).kcal);
   const kmax=Math.max(goal,...kv.filter(v=>v!=null))*1.1||1;
