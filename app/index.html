@@ -157,6 +157,8 @@ button:disabled{opacity:.35;transform:none;cursor:default}
 .tredit-btns button{border-radius:999px;padding:11px 20px;font-size:15px;font-weight:700;cursor:pointer}
 .tredit-btns .secondary{background:#fff;border:1px solid #d9d0ea;color:#4b2e83}
 .tredit-btns .primary{background:#6a4c9c;border:0;color:#fff}
+.tredit-btns .danger{background:#fff;border:1px solid #e5b4b0;color:#b3261e;margin-right:auto}
+.tredit-btns .danger.armed{background:#b3261e;border-color:#b3261e;color:#fff}
 .trmemo{color:var(--sub);border-left:3px solid var(--p200);padding-left:10px}
 .kv{display:flex;justify-content:space-between;padding:9px 0;border-top:1px solid var(--line);font-size:13px}
 .kv:first-child{border-top:none;padding-top:2px}
@@ -568,7 +570,7 @@ body::before{top:var(--top,0px)}
       <datalist id="teParts"><option value="胸"></option><option value="背中"></option><option value="脚"></option><option value="腕"></option><option value="肩"></option><option value="腹筋"></option><option value="胸・三頭"></option><option value="背中・二頭"></option></datalist></label>
     <label class="tef"><span>メモ</span><input type="text" id="teMemo" maxlength="200"></label>
     <p class="tredit-msg" id="teMsg"></p>
-    <div class="tredit-btns"><button type="button" id="teCancel" class="secondary">キャンセル</button><button type="button" id="teSave" class="primary">保存する</button></div>
+    <div class="tredit-btns"><button type="button" id="teDelete" class="danger">この記録を削除</button><button type="button" id="teCancel" class="secondary">キャンセル</button><button type="button" id="teSave" class="primary">保存する</button></div>
   </div>
 </div>
 
@@ -2061,8 +2063,10 @@ let teList=[],teCur=null;
 const te$=id=>document.getElementById(id);
 const teNum=c=>gHas(c)&&typeof c.userEnteredValue.numberValue==='number'?c.userEnteredValue.numberValue:null;
 function teAddMin(hm,min){const p=String(hm).split(':');const s=(+p[0])*60+(+p[1])+min;return pad(Math.floor(s/60)%24)+':'+pad(s%60);}
+let teDelArm=false;
 function teOpen(i){
   const t=teList[i];if(!t)return;teCur=t;
+  teDelArm=false;const db=te$('teDelete');db.classList.remove('armed');db.textContent='この記録を削除';
   te$('teDate').textContent=dayLabel(t.date)+' ・ '+(t.kind||'トレーニング');
   te$('teStart').value=t.start||'';
   te$('teEnd').value=(t.start&&t.minutes!=null)?teAddMin(t.start,t.minutes):'';
@@ -2078,6 +2082,10 @@ document.addEventListener('click',e=>{
   if(!e.target||!e.target.id)return;
   if(e.target.id==='teCancel'||e.target.id==='trEdit')teClose();
   else if(e.target.id==='teSave')teSave();
+  else if(e.target.id==='teDelete'){
+    if(!teDelArm){teDelArm=true;const db=te$('teDelete');db.classList.add('armed');db.textContent='もう一度押すと削除';}
+    else teDelete();
+  }
 });
 // 読み取ったセルを、書き込み用セルとしてそのまま組み直す（値と表示形式を保つ）
 function teKeepCell(c){
@@ -2159,6 +2167,54 @@ async function teSave(){
       if(!nr||gStrOf(nr[3])!==part||gStrOf(nr[7])!==memo||(start&&gStrOf(nr[6]).slice(0,5)!==start)){
         msg('保存できたか確かめられませんでした。シートを直接確かめてください');return;
       }
+      teClose();
+      try{const rp=refresh();if(rp&&rp.catch)rp.catch(()=>{});}catch(_){}
+    });
+  }finally{btn.disabled=false;}
+}
+// 保存済みの記録を削除する。対象の行は編集と同じ条件で1行だけに限定し、特定できなければ何もしない。
+// 行そのものを消し、監査ログに「削除」（変更前JSON＝消した行）を残す。読み戻して消えたことを確かめる。
+async function teDelete(){
+  const t=teCur;if(!t)return;
+  const msg=m=>{te$('teMsg').textContent=m;};
+  if(PN_STOP()){msg(G_STOP_MSG);return;}
+  if(DEMO||!gExBind){msg('この表示では削除できません');return;}
+  const sid=gExBind.id;
+  const locks=gTrLocks();
+  if(!locks){msg('このブラウザーでは同時の保存を防げないため、削除していません');return;}
+  const btn=te$('teDelete');btn.disabled=true;
+  try{
+    await locks.request('pn-bridge-save:'+sid,{mode:'exclusive'},async()=>{
+      let s;try{s=await gTrRead(sid);}catch(e){msg('シートを読めなかったため、削除していません');return;}
+      if(s.narrow||!s.tr||!s.au){msg('シートのタブを確認できないため、削除していません');return;}
+      const hits=[];
+      for(let i=1;i<s.tr.rows.length;i++){
+        const r=s.tr.rows[i];
+        if(gCellDay(r[1])!==t.date)continue;
+        if(gStrOf(r[13])!==(t.detail||''))continue;
+        if(gStrOf(r[3])!==(t.part||''))continue;
+        if(gStrOf(r[6]).slice(0,5)!==(t.start||''))continue;
+        if(gStrOf(r[7])!==(t.memo||''))continue;
+        const mn=teNum(r[4]);
+        if(mn!=null&&t.minutes!=null&&mn!==t.minutes)continue;
+        hits.push(i);
+      }
+      if(hits.length!==1){msg('対象の記録を特定できませんでした（'+hits.length+'件）。シートで直接消してください');return;}
+      const idx=hits[0],old=s.tr.rows[idx];
+      const oldVals=teRowValues(old);
+      const recId=gStrOf(old[0]);
+      const now=new Date();
+      const nowText=now.getFullYear()+'-'+pad(now.getMonth()+1)+'-'+pad(now.getDate())+' '+pad(now.getHours())+':'+pad(now.getMinutes())+':'+pad(now.getSeconds());
+      const evId='EV-EDIT-'+Array.from({length:8},()=>'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'[Math.floor(Math.random()*32)]).join('');
+      const auCells=[gCV(evId),gDV(gSerialTime(nowText),'t'),gCV('削除'),gCV(G_TR_TAB),gCV(recId),gCV(JSON.stringify(oldVals)),gCV(''),gCV('アプリ'),gCV('成功')];
+      const body=JSON.stringify({requests:[
+        {deleteDimension:{range:{sheetId:s.tr.sheetId,dimension:'ROWS',startIndex:idx,endIndex:idx+1}}},
+        {appendCells:{sheetId:s.au.sheetId,rows:[{values:auCells}],fields:G_FIELDS}}]});
+      try{await gFetch(gSsBase(sid)+':batchUpdate',{method:'POST',body});}
+      catch(e){msg('削除できませんでした（'+(e&&e.message||'通信エラー')+'）');return;}
+      let s2=null;try{s2=await gTrRead(sid);}catch(_){}
+      const still=s2&&s2.tr?s2.tr.rows.some(r=>gStrOf(r[0])===recId):true;
+      if(still){msg('削除できたか確かめられませんでした。シートを直接確かめてください');return;}
       teClose();
       try{const rp=refresh();if(rp&&rp.catch)rp.catch(()=>{});}catch(_){}
     });
