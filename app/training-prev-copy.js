@@ -3,7 +3,7 @@
 //  1) 種目の詳細画面に「前回をそのまま入力」ボタン（前回のセットを丸ごと写す）
 //  2) 詳細画面に「前回との差」の表示（トップ重量・合計回数・合計時間）
 //  3) 入力のメイン画面で、選んだ部位でよくやる種目のチップ（押すと詳細が開いて前回が入る）
-//  4) 詳細画面のセット操作（前のセットをコピー／1セット目を全部にコピー／全セット±2.5kg）
+//  4) 詳細画面のセット操作（前のセットをコピー／1セット目を全部にコピー）
 //  5) レストタイマーの見た目（大きく・見やすく・カード化とアニメーション）※CSSのみ
 //  6) セット入力行のコンパクト化（1行に収まる幅＋小さめの入力欄・メモ）※CSSのみ
 // 前回の記録は、既存モジュールが保存成功時に端末内へ残している履歴
@@ -131,21 +131,23 @@
       '#trainingEntryRoot .dial-item.on{font-size:1.7rem;color:#4b2e83}' +
       '@media (prefers-reduced-motion: reduce){#trainingEntryRoot .rest-bar,' +
       '#trainingEntryRoot .rest-mini strong.rest-done{animation:none}}' +
-      // セット入力行のコンパクト化（ラベル・重量・回数・RPEを1行に、1RMは右寄せの小文字、メモは細く）
+      // セット入力行のコンパクト化（「Set N：」だけ1行目、重量・回数・RPE・1RMは2行目に全部、メモは細く）
       '#trainingEntryRoot .sets{gap:.5rem}' +
-      '#trainingEntryRoot .set{padding:.6rem .7rem}' +
-      '#trainingEntryRoot .set .row.set-row{flex-wrap:wrap;gap:.3rem .35rem}' +
-      '#trainingEntryRoot .set .row.set-row>.set-label{font-size:.85rem}' +
+      '#trainingEntryRoot .set{padding:.6rem}' +
+      '#trainingEntryRoot .set .row.set-row{flex-wrap:wrap;gap:.3rem}' +
+      '#trainingEntryRoot .set .row.set-row>.set-label{flex:0 0 100%;font-size:.85rem}' +
       '#trainingEntryRoot .set .row.set-row input{height:2.4rem;min-height:2.4rem;' +
-      'font-size:1rem;padding:.3rem .25rem}' +
-      '#trainingEntryRoot .set .row.set-row .w-kg input{width:calc(4ch + .6rem + 2px)}' +
-      '#trainingEntryRoot .set .row.set-row .w-rep input,' +
-      '#trainingEntryRoot .set .row.set-row .w-rpe input{width:calc(3ch + .6rem + 2px)}' +
-      '#trainingEntryRoot .set .row.set-row .unit-input{gap:.2rem}' +
-      '#trainingEntryRoot .set .row.set-row .unit-input>span{font-size:.85rem}' +
-      '#trainingEntryRoot .set .row.set-row .sep{font-size:.85rem}' +
-      '#trainingEntryRoot .set .row.set-row .rm-slot{min-width:0;font-size:.8rem;margin-left:auto}' +
-      '#trainingEntryRoot .set.inline-title .row.set-row{padding-right:2.2rem}' +
+      'font-size:1rem;padding:.3rem .2rem}' +
+      '#trainingEntryRoot .set .row.set-row .w-kg input{width:52px}' +
+      '#trainingEntryRoot .set .row.set-row .w-rep input{width:40px}' +
+      '#trainingEntryRoot .set .row.set-row .w-rpe input{width:42px}' +
+      '#trainingEntryRoot .set .row.set-row .unit-input{gap:.15rem}' +
+      '#trainingEntryRoot .set .row.set-row .unit-input>span{font-size:.8rem}' +
+      '#trainingEntryRoot .set .row.set-row .seg{gap:.25rem}' +
+      '#trainingEntryRoot .set .row.set-row .sep{font-size:.8rem}' +
+      '#trainingEntryRoot .set .row.set-row .rm-slot{min-width:0;font-size:.8rem;' +
+      'margin-left:auto;flex:0 1 auto;white-space:nowrap}' +
+      '#trainingEntryRoot .set.inline-title .row.set-row{padding-right:0}' +
       '#trainingEntryRoot .set-memo{margin-top:.4rem;gap:.4rem}' +
       '#trainingEntryRoot .set-memo input{height:2.1rem;min-height:2.1rem;font-size:.9rem;padding:.35rem .6rem}' +
       '#trainingEntryRoot .set-memo .memo-icon{width:18px;height:18px}' +
@@ -153,7 +155,7 @@
       '#trainingEntryRoot .set .set-clock{margin-top:.4rem;gap:.5rem}' +
       '#trainingEntryRoot .set .set-clock-time{font-size:1.15rem}' +
       '#trainingEntryRoot .field.w-adj .unit-input>input{height:2.4rem;min-height:2.4rem;' +
-      'font-size:1rem;width:calc(3.5ch + .6rem + 2px)}' +
+      'font-size:1rem;width:46px}' +
       '#trainingEntryRoot .pn-copy-prev{padding:3px 8px;font-size:11px;margin-top:4px}';
     document.head.appendChild(st);
   }
@@ -541,28 +543,6 @@
     }
     updateDiff();
   }
-  function bulkAdjust(root, delta) {
-    var km = formKindMode(root);
-    setRows(root).forEach(function (fs) {
-      if (km.kind === 'bodyweight') {
-        var el = fieldInput(fs, 'w-adj');
-        if (!el) return;
-        var cur = el.value === '' ? 0 : num(el.value);
-        if (cur == null) return;
-        var nv = Math.round((cur + delta) * 100) / 100;
-        setValue(el, nv === 0 ? '' : (nv > 0 ? '+' + fmtKg(nv) : fmtKg(nv)));
-      } else {
-        var wEl = fieldInput(fs, 'w-kg');
-        if (!wEl) return;
-        var w = num(wEl.value);
-        if (w == null) return;
-        var nw = Math.round((w + delta) * 100) / 100;
-        if (nw <= 0) return;
-        setValue(wEl, fmtKg(nw));
-      }
-    });
-    updateDiff();
-  }
   function ensureSetTools() {
     var ctx = detailCtx();
     var tools = document.getElementById(TOOLS_ID);
@@ -583,8 +563,6 @@
         return b;
       };
       mk('1セット目を全部にコピー', function () { applyFirstToAll(root); });
-      mk('全セット −2.5kg', function () { bulkAdjust(root, -2.5); });
-      mk('全セット +2.5kg', function () { bulkAdjust(root, 2.5); });
     }
     var anchor = document.getElementById(DIFF_ID) || document.getElementById(BAR_ID) || root.querySelector('.name-row');
     if (anchor && tools.previousElementSibling !== anchor) anchor.insertAdjacentElement('afterend', tools);
