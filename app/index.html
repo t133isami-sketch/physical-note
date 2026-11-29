@@ -698,7 +698,7 @@ function gRedirect(prompt,cont){
 }
 function gCached(){try{const o=JSON.parse(localStorage.getItem(LS_GTOK)||'null');return o&&o.exp>Date.now()?o.t:'';}catch(_){return '';}}
 // ---------- 既存の記録シートにつなぐ（ここから） ----------
-// いつも使っている記録シート（正本）に、URLかIDでつなぐ。つないだ後のアプリからの書き込みは、トレーニング1行と監査ログ1行の追加だけ。
+// いつも使っている記録シート（正本）に、URLかIDでつなぐ。つないだ後のアプリからの書き込みは、原則としてトレーニング1行と監査ログ1行の追加だけ（例外は編集・削除のチケット付き書き込み。gExGuard のところに詳細）。
 // - 状態はこの端末の1つのキー（pn.app.exstate = {v:1, bind, intent}）だけで決める。ページを開いたときに1回だけ読み、
 //   その世代のあいだは別のタブが書き換えても追随しない。書くときは、開いたときの値と同じであることを確かめてから1回で書く。
 // - intent（本人が選んだ、まだ確かめていないシート）があれば、bind（前に確かめたシート）より優先する。確かめが終わるまで、
@@ -764,9 +764,15 @@ const gExRowOne=url=>{try{const r=new URL(url).searchParams.getAll('ranges');ret
 // - 値は型を明示する：文字列は stringValue、数は有限の numberValue、TRUE は boolValue、日付・日時は日付の数値（serial）。
 //   日付・日時のセルだけ、追加するセルに表示形式（DATE／DATE_TIME）を付ける。式（formulaValue）は送らない。「=」で始まる文章も文字列のまま。
 // - 書き込みは gTrainingSave が持つ一度限りの許可（URLと本文が完全に一致し、本文の形も正しい）のときだけ通す。
+// - 例外は保存済み記録の編集・削除だけ。編集画面が出す一度限りの許可があり、本文が gModBatchOk の形
+//   （トレーニングの1行の書き換え、または1行の削除＋監査ログ1行の追加）に合うときだけ通す。
 const G_TR_TAB='トレーニング',G_AU_TAB='監査ログ',G_TR_ID=/^TR-\d{8}-[A-Z0-9]{8}$/;
 const G_AU_HEAD=['イベントID','日時JST','操作','対象タブ','記録ID','変更前JSON','変更後JSON','実行元','結果'];
 let gWriteTicket=null;
+// 編集・削除の許可も一度限り。編集画面が本文を作り終えた直前にだけ出し、ガードが本文の形（gModBatchOk）まで確かめる
+let gModTicket=null;
+const gModTicketSet=(sid,body,tr,au)=>{gModTicket={sid,body,tr,au};};
+const gModTicketClear=()=>{gModTicket=null;};
 const gSsBase=id=>'https://sheets.googleapis.com/v4/spreadsheets/'+id;
 const gKeys=(o,ks)=>!!o&&typeof o==='object'&&!Array.isArray(o)&&Object.keys(o).sort().join()===ks;
 // 日付・日時の表示形式（追加するセルだけに付ける）
@@ -798,6 +804,45 @@ function gBatchOk(b,tk){
     });
   }catch(_){return false;}
 }
+// 編集・削除の本文：request は2件だけ。2件目は監査ログへの appendCells 1行（9列）で、操作は「変更」か「削除」、対象タブはトレーニング。
+// 1件目が「変更」ならトレーニングの1行（14列・見出し行は除く）の updateCells で、行の記録IDが監査の記録IDと一致すること。
+// 1件目が「削除」ならトレーニングの1行だけの deleteDimension。どちらも変更前JSON（編集は変更後JSONも）を監査に残す形だけを通す
+function gModBatchOk(b,tk){
+  try{
+    if(!gKeys(b,'requests')||!Array.isArray(b.requests)||b.requests.length!==2)return false;
+    const au=b.requests[1];
+    if(!gKeys(au,'appendCells'))return false;
+    const a=au.appendCells;
+    if(!(gKeys(a,'fields,rows,sheetId')&&a.sheetId===tk.au&&a.fields===G_FIELDS&&Array.isArray(a.rows)&&a.rows.length===1&&gKeys(a.rows[0],'values')&&Array.isArray(a.rows[0].values)&&a.rows[0].values.length===9&&a.rows[0].values.every((c,j)=>gCellOk(c,G_AU_KIND[j]))))return false;
+    const av=a.rows[0].values;
+    const op=gStrOf(av[2]),auId=gStrOf(av[4]);
+    if(gStrOf(av[3])!==G_TR_TAB||!auId||auId.length>64||!gStrOf(av[5]))return false;
+    const q=b.requests[0];
+    if(op==='変更'){
+      if(!gStrOf(av[6]))return false;
+      if(!gKeys(q,'updateCells'))return false;
+      const u=q.updateCells;
+      if(!gKeys(u,'fields,range,rows')||u.fields!==G_FIELDS)return false;
+      const r=u.range;
+      if(!gKeys(r,'endColumnIndex,endRowIndex,sheetId,startColumnIndex,startRowIndex'))return false;
+      if(r.sheetId!==tk.tr||r.startColumnIndex!==0||r.endColumnIndex!==14)return false;
+      if(!Number.isInteger(r.startRowIndex)||r.startRowIndex<1||r.endRowIndex!==r.startRowIndex+1)return false;
+      if(!Array.isArray(u.rows)||u.rows.length!==1||!gKeys(u.rows[0],'values')||!Array.isArray(u.rows[0].values)||u.rows[0].values.length!==14)return false;
+      if(!u.rows[0].values.every((c,j)=>gCellOk(c,G_TR_KIND[j])))return false;
+      return gStrOf(u.rows[0].values[0])===auId;
+    }
+    if(op==='削除'){
+      if(!gKeys(q,'deleteDimension'))return false;
+      const dd=q.deleteDimension;
+      if(!gKeys(dd,'range'))return false;
+      const r=dd.range;
+      if(!gKeys(r,'dimension,endIndex,sheetId,startIndex'))return false;
+      if(r.sheetId!==tk.tr||r.dimension!=='ROWS')return false;
+      return Number.isInteger(r.startIndex)&&r.startIndex>=1&&r.endIndex===r.startIndex+1;
+    }
+    return false;
+  }catch(_){return false;}
+}
 const gExGuard=(url,opt)=>{
   if(PN_STOP())throw new Error(G_STOP_MSG);
   if(!gExLock())return;
@@ -807,7 +852,11 @@ const gExGuard=(url,opt)=>{
     const tk=gWriteTicket;gWriteTicket=null; // 許可は一度だけ（通っても通らなくても消す）
     let ok=false;
     try{ok=!!tk&&!!gExBind&&tk.sid===gExBind.id&&method==='POST'&&url===gSsBase(gExBind.id)+':batchUpdate'&&String(opt.body)===tk.body&&gBatchOk(JSON.parse(String(opt.body)),tk);}catch(_){}
-    if(!ok)throw new Error('既存の記録シートには、トレーニングと監査ログの追加のほかはアプリから書き込みません');
+    if(!ok){ // 編集・削除の許可（こちらも一度限り。通っても通らなくても消す）
+      const mt=gModTicket;gModTicket=null;
+      try{ok=!!mt&&!!gExBind&&mt.sid===gExBind.id&&method==='POST'&&url===gSsBase(gExBind.id)+':batchUpdate'&&String(opt.body)===mt.body&&gModBatchOk(JSON.parse(String(opt.body)),mt);}catch(_){}
+    }
+    if(!ok)throw new Error('既存の記録シートには、決められた形の追加・編集・削除のほかはアプリから書き込みません');
     return;
   }
   const id=gExIntent?gExIntent.id:gExBind?gExBind.id:'';
@@ -2160,8 +2209,10 @@ async function teSave(){
       const body=JSON.stringify({requests:[
         {updateCells:{range:{sheetId:s.tr.sheetId,startRowIndex:idx,endRowIndex:idx+1,startColumnIndex:0,endColumnIndex:14},rows:[{values:cells}],fields:G_FIELDS}},
         {appendCells:{sheetId:s.au.sheetId,rows:[{values:auCells}],fields:G_FIELDS}}]});
+      gModTicketSet(sid,body,s.tr.sheetId,s.au.sheetId);
       try{await gFetch(gSsBase(sid)+':batchUpdate',{method:'POST',body});}
-      catch(e){msg('保存できませんでした（'+(e&&e.message||'通信エラー')+'）');return;}
+      catch(e){gModTicketClear();msg('保存できませんでした（'+(e&&e.message||'通信エラー')+'）');return;}
+      gModTicketClear();
       let s2=null;try{s2=await gTrRead(sid);}catch(_){}
       const nr=s2&&s2.tr?s2.tr.rows[idx]:null;
       if(!nr||gStrOf(nr[3])!==part||gStrOf(nr[7])!==memo||(start&&gStrOf(nr[6]).slice(0,5)!==start)){
@@ -2210,8 +2261,10 @@ async function teDelete(){
       const body=JSON.stringify({requests:[
         {deleteDimension:{range:{sheetId:s.tr.sheetId,dimension:'ROWS',startIndex:idx,endIndex:idx+1}}},
         {appendCells:{sheetId:s.au.sheetId,rows:[{values:auCells}],fields:G_FIELDS}}]});
+      gModTicketSet(sid,body,s.tr.sheetId,s.au.sheetId);
       try{await gFetch(gSsBase(sid)+':batchUpdate',{method:'POST',body});}
-      catch(e){msg('削除できませんでした（'+(e&&e.message||'通信エラー')+'）');return;}
+      catch(e){gModTicketClear();msg('削除できませんでした（'+(e&&e.message||'通信エラー')+'）');return;}
+      gModTicketClear();
       let s2=null;try{s2=await gTrRead(sid);}catch(_){}
       const still=s2&&s2.tr?s2.tr.rows.some(r=>gStrOf(r[0])===recId):true;
       if(still){msg('削除できたか確かめられませんでした。シートを直接確かめてください');return;}
