@@ -144,9 +144,9 @@ button:disabled{opacity:.35;transform:none;cursor:default}
 .exchip.on{background:var(--p600);color:#fff}
 .tredit-row{text-align:right;margin-top:8px}
 .tredit-open{background:#fff;border:1px solid #d9d0ea;color:#6a4c9c;border-radius:999px;padding:5px 14px;font-size:13px;cursor:pointer}
-.tredit{position:fixed;inset:0;background:rgba(30,20,50,.45);display:flex;align-items:flex-end;justify-content:center;z-index:60}
+.tredit{position:fixed;inset:0;background:rgba(30,20,50,.45);display:flex;align-items:flex-end;justify-content:center;z-index:60;touch-action:pan-y}
 .tredit.hide{display:none}
-.tredit-card{background:#fff;border-radius:20px 20px 0 0;padding:20px;width:100%;max-width:480px;max-height:88vh;overflow-y:auto}
+.tredit-card{background:#fff;border-radius:20px 20px 0 0;padding:20px;width:100%;max-width:480px;max-height:88vh;overflow-y:auto;overflow-x:hidden;touch-action:pan-y}
 .tredit-card h3{margin:0 0 4px;font-size:17px}
 .tredit-date{color:#6e6878;font-size:13px;margin:0 0 12px}
 .tef{display:block;margin:0 0 12px}
@@ -159,7 +159,10 @@ button:disabled{opacity:.35;transform:none;cursor:default}
 .te-setrow{display:flex;align-items:center;gap:6px;margin:0 0 6px;flex-wrap:wrap}
 .te-setrow .te-setno{font-size:12px;color:#6e6878;flex:0 0 46px}
 .te-setrow label{display:flex;align-items:center;gap:3px;font-size:12px;color:#6e6878}
-.te-setrow input{width:54px;box-sizing:border-box;padding:7px 6px;border:1px solid #d9d0ea;border-radius:8px;font-size:15px;background:#fff;color:inherit}
+.te-setrow input{width:54px;box-sizing:border-box;padding:7px 6px;border:1px solid #d9d0ea;border-radius:8px;font-size:16px;background:#fff;color:inherit}
+.te-ex-head{display:flex;gap:6px;align-items:center;margin:0 0 4px}
+.te-ex-name-in{flex:1;min-width:0;box-sizing:border-box;padding:8px 10px;border:1px solid #d9d0ea;border-radius:8px;font-size:16px;background:#fff;color:inherit}
+.te-add-ex{margin-top:2px}
 .te-setrow input.te-w-txt{width:72px}
 .te-setrow input.te-memo-in{flex:1 1 80px;width:auto}
 .te-mini{padding:5px 10px;border:1px solid #d9d0ea;border-radius:999px;background:#fff;color:#4b2e83;font-size:12px;cursor:pointer}
@@ -2195,7 +2198,17 @@ function teRenderSets(){
   const h=document.createElement('h4');h.textContent='セット内訳';box.appendChild(h);
   teEx.forEach((e,ei)=>{
     const wrap=document.createElement('div');wrap.className='te-ex';
-    const nm=document.createElement('p');nm.className='te-ex-name';nm.textContent=e.name;wrap.appendChild(nm);
+    if(e.isNew){
+      const head=document.createElement('div');head.className='te-ex-head';
+      const nin=document.createElement('input');nin.type='text';nin.className='te-ex-name-in';nin.placeholder='種目名（例：スクワット）';nin.maxLength=60;nin.value=e.name||'';
+      nin.addEventListener('input',()=>{e.name=nin.value;});
+      head.appendChild(nin);
+      const xdel=document.createElement('button');xdel.type='button';xdel.className='te-mini';xdel.textContent='種目を削除';
+      xdel.addEventListener('click',()=>{teEx.splice(ei,1);teRenderSets();});
+      head.appendChild(xdel);wrap.appendChild(head);
+    }else{
+      const nm=document.createElement('p');nm.className='te-ex-name';nm.textContent=e.name;wrap.appendChild(nm);
+    }
     e.sets.forEach((fields,si)=>{
       const row=document.createElement('div');row.className='te-setrow';
       const no=document.createElement('span');no.className='te-setno';no.textContent='セット'+(si+1);row.appendChild(no);
@@ -2219,6 +2232,14 @@ function teRenderSets(){
     add.addEventListener('click',()=>{e.sets.push(e.sets[e.sets.length-1].map(f=>Object.assign({},f)));teRenderSets();});
     wrap.appendChild(add);box.appendChild(wrap);
   });
+  const ax=document.createElement('button');ax.type='button';ax.className='te-mini te-add-ex';ax.textContent='＋ 種目を追加';
+  ax.addEventListener('click',()=>{
+    teEx.push({name:'',kind:'通常',mode:'回数制',isNew:true,sets:[[{label:'重量',value:''},{label:'回数',value:''}]]});
+    teRenderSets();
+    const ins=box.querySelectorAll('.te-ex-name-in');
+    if(ins.length)ins[ins.length-1].focus();
+  });
+  box.appendChild(ax);
 }
 document.addEventListener('click',e=>{
   const b=e.target&&e.target.closest?e.target.closest('[data-tedit]'):null;
@@ -2266,6 +2287,13 @@ async function teSave(){
   }
   let newDetail=null,totalSets=null;
   if(teEx){
+    for(const e of teEx){
+      if(!e.isNew)continue;
+      const nm=String(e.name||'').trim();
+      if(!nm){msg('追加した種目の名前を入れてください');return;}
+      if(/[／：]/.test(nm)){msg('種目名に「／」と「：」は使えません');return;}
+      e.name=nm;
+    }
     const numLabels=['重量','回数','分','秒','RPE','体重'];
     for(const e of teEx)for(const s of e.sets)for(const f of s){
       if(numLabels.indexOf(f.label)>=0&&String(f.value).trim()!==''&&!/^\d+(\.\d+)?$/.test(String(f.value).trim())){
