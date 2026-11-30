@@ -135,6 +135,14 @@
       '#trainingEntryRoot .dial-item.on{font-size:1.7rem;color:light-dark(#4b2e83,#cfc0f0)}' +
       '@media (prefers-reduced-motion: reduce){#trainingEntryRoot .rest-bar,' +
       '#trainingEntryRoot .rest-mini strong.rest-done{animation:none}}' +
+      // 画面切り替え・新規表示のアニメーション（入力画面）
+      '@keyframes pnTeFade{from{opacity:0}to{opacity:1}}' +
+      '@keyframes pnTeIn{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:none}}' +
+      '#trainingEntryRoot dialog.pn-te{animation:pnTeFade .18s ease both}' +
+      '#trainingEntryRoot .pn-te .set{animation:pnTeIn .2s ease both}' +
+      '#trainingEntryRoot .pn-te .exercise-list li{animation:pnTeIn .2s ease both}' +
+      '@media (prefers-reduced-motion: reduce){#trainingEntryRoot dialog.pn-te,' +
+      '#trainingEntryRoot .pn-te .set,#trainingEntryRoot .pn-te .exercise-list li{animation:none}}' +
       // セット入力行のコンパクト化（「Set N：」だけ1行目、重量・回数・RPE・1RMは2行目に全部、メモは細く）
       '#trainingEntryRoot .sets{gap:.5rem}' +
       '#trainingEntryRoot .set{padding:.6rem}' +

@@ -160,6 +160,12 @@ button:disabled{opacity:.35;transform:none;cursor:default}
 .te-setrow .te-setno{font-size:12px;color:#6e6878;flex:0 0 46px}
 .te-setrow label{display:flex;align-items:center;gap:3px;font-size:12px;color:#6e6878}
 .te-setrow input{width:54px;box-sizing:border-box;padding:7px 6px;border:1px solid #d9d0ea;border-radius:8px;font-size:16px;background:#fff;color:inherit}
+@keyframes pnFadeIn{from{opacity:0}to{opacity:1}}
+@keyframes pnRiseIn{from{opacity:0;transform:translateY(16px)}to{opacity:1;transform:none}}
+#v-day,#v-list,#v-graph,#v-rm{animation:pnFadeIn .22s ease both}
+.tredit{animation:pnFadeIn .18s ease both}
+.tredit-card{animation:pnRiseIn .28s cubic-bezier(.2,.8,.25,1) both}
+@media (prefers-reduced-motion:reduce){#v-day,#v-list,#v-graph,#v-rm,.tredit,.tredit-card{animation:none}}
 .te-ex-head{display:flex;gap:6px;align-items:center;margin:0 0 4px}
 .te-ex-name-in{flex:1;min-width:0;box-sizing:border-box;padding:8px 10px;border:1px solid #d9d0ea;border-radius:8px;font-size:16px;background:#fff;color:inherit}
 .te-add-ex{margin-top:2px}
