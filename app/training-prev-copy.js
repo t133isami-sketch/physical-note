@@ -81,6 +81,9 @@
     var st = document.createElement('style');
     st.id = STYLE_ID;
     st.textContent =
+      // 横スライド防止：入力欄を16pxにしてフォーカス時の自動ズーム（拡大したまま横に動く）を止め、入力画面内は縦の動きだけにする
+      '#trainingEntryRoot dialog.pn-te{touch-action:pan-y !important}' +
+      '#trainingEntryRoot .pn-te input,#trainingEntryRoot .pn-te select,#trainingEntryRoot .pn-te textarea{font-size:16px !important}' +
       '.pn-prev-copy{margin:10px 0 2px}' +
       '.pn-prev-copy-btn{width:100%;padding:12px;border:0;border-radius:12px;' +
       'background:#6a4c9c;color:#fff;font-size:15px;font-weight:700;cursor:pointer}' +
@@ -685,6 +688,7 @@
     }, 250);
   }
   function draftGuardInit() {
+    ensureStyle();
     draftRestore();
     draftSync();
     setInterval(draftSync, 2000);
