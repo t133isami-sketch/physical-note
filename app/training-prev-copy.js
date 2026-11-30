@@ -7,6 +7,7 @@
 //  5) レストタイマーの見た目（大きく・見やすく・カード化とアニメーション）※CSSのみ
 //  6) セット入力行のコンパクト化（1行に収まる幅＋小さめの入力欄・メモ）※CSSのみ
 //  7) 入力中の下書きの保護（控えを取って消えていたら戻す／進行中の下書きがあれば開き直す）
+//  8) 開始時刻と所要時間の手入力（タイマーを使わなくても時刻・時間を記録できるようにする）
 // 前回の記録は、既存モジュールが保存成功時に端末内へ残している履歴
 // （localStorage の pn.app.training.history.v2:<シートURL>）を読む。
 // 部位と種目の対応は、アプリ本体が読み込み済みの月の記録から集計する。
@@ -189,7 +190,24 @@
       '#trainingEntryRoot .set .set-clock-time{font-size:1.15rem}' +
       '#trainingEntryRoot .field.w-adj .unit-input>input{height:2.4rem;min-height:2.4rem;' +
       'font-size:1rem;width:46px}' +
-      '#trainingEntryRoot .pn-copy-prev{padding:3px 8px;font-size:11px;margin-top:4px}';
+      '#trainingEntryRoot .pn-copy-prev{padding:3px 8px;font-size:11px;margin-top:4px}' +
+      // 開始時刻と所要時間の手入力パネル
+      '.pn-manual-time{background:var(--section,#f5f5f7);border:1px solid var(--hairline,#d2d2d7);' +
+      'border-radius:16px;padding:12px;margin:12px 0}' +
+      '.pn-mt-label{font-size:13px;font-weight:700;color:var(--text-2,#56565b);margin-bottom:8px}' +
+      '.pn-mt-row{display:flex;gap:12px;flex-wrap:wrap}' +
+      '.pn-mt-row label{display:flex;align-items:center;gap:6px;font-size:14px;color:var(--text,#1d1d1f)}' +
+      '.pn-mt-row input{padding:8px;border:1px solid var(--hairline,#d2d2d7);border-radius:10px;' +
+      'background:var(--surface,#fff);color:var(--text,#1d1d1f)}' +
+      '.pn-mt-min{width:5.5em}' +
+      '.pn-mt-apply{margin-top:10px;width:100%;padding:11px;border:0;border-radius:12px;' +
+      'background:#6a4c9c;color:#fff;font-size:15px;font-weight:700;cursor:pointer;' +
+      'transition:transform .12s ease,opacity .15s ease}' +
+      '.pn-mt-apply:active{transform:scale(.97)}' +
+      '.pn-mt-note{margin:8px 0 0;font-size:12px;color:var(--text-2,#56565b);line-height:1.5}' +
+      '.pn-mt-msg{margin:6px 0 0;font-size:13px;color:light-dark(#4b2e83,#b79ced)}' +
+      '.pn-mt-msg:empty{display:none}' +
+      '@media (prefers-reduced-motion: reduce){.pn-mt-apply:active{transform:none}}';
     document.head.appendChild(st);
   }
 
@@ -729,6 +747,213 @@
   }
   draftGuardInit();
 
+  // ---------- 8) 開始時刻と所要時間の手入力 ----------
+  // personal 版の入力画面では、開始時刻（下書きの time）と所要時間（下書きの durationH・時間単位）を
+  // 入れる欄が画面に出ない。値はモジュール側に最初からあり、タイマー未開始のまま保存すると
+  // そのまま行（開始時刻・時間分）になる。ただし入力中（ダイアログ表示中）に localStorage の
+  // 下書きを書き換えると、モジュールの競合ガードが働いて保存が止まってしまう（実測で確認済み）。
+  // そのため手入力は「下書きへ書く → ページを開き直す → モジュールが読み直した状態で開く」の
+  // 順序でのみ反映する。開き直しはモジュール自身の下書き復元の仕組みに乗るため、競合扱いにならない。
+  // タイマー実行中（startedAt あり）はタイマーが優先されるので、このパネルは出さない。
+  // 保存の送信箱（outbox）が残っている間も出さない（保存済み・未送信の記録と競合させないため）。
+  var MT_ID = 'pnManualTime';
+  var MT_FLAG = 'pn.anko.manual-time.v1';
+  var OUTBOX_PREFIX = 'pn.app.training.outbox.v1:';
+  var mtLastSyncRaw = null;
+  var mtDirty = false;
+  var mtApplying = false;
+  var mtLastModuleInput = 0;
+
+  function storedDraft(url) {
+    try { return draftParse(window.localStorage.getItem(DRAFT_PREFIX + url)); } catch (e) { return null; }
+  }
+  function manualBlockedByOutbox(url) {
+    var raw = null;
+    try { raw = window.localStorage.getItem(OUTBOX_PREFIX + url); } catch (e) { return true; }
+    if (!raw) return false;
+    var o = null;
+    try { o = JSON.parse(raw); } catch (e) { return true; }
+    if (!o || typeof o !== 'object') return true;
+    if (o.state === 'sending' || o.state === 'unsent') return true;
+    if (o.state === 'saved') {
+      // 保存済みの表示が出ている間は、その記録の下書きを触らない
+      return !!document.querySelector('dialog.pn-te .session-ok');
+    }
+    return true;
+  }
+  function manualPanelState() {
+    var root = entryRoot();
+    if (!root) return null;
+    var dlg = root.querySelector('dialog.pn-te');
+    if (!dlg || !dlg.hasAttribute('open')) return null;
+    var main = dlg.querySelector('main.screen');
+    if (!main) return null;
+    var session = main.querySelector('section.session');
+    if (!session) return null; // メイン画面のときだけ（種目の詳細画面には出さない）
+    var url = destUrl();
+    if (!url) return null;
+    var o = storedDraft(url);
+    if (!o) return null;
+    if (o.startedAt != null) return null; // タイマー実行中はタイマー優先
+    if (manualBlockedByOutbox(url)) return null;
+    return { root: root, main: main, session: session, url: url, stored: o };
+  }
+
+  function buildManualPanel() {
+    var panel = document.createElement('div');
+    panel.id = MT_ID;
+    panel.className = 'pn-manual-time';
+    var label = document.createElement('div');
+    label.className = 'pn-mt-label';
+    label.textContent = '開始時刻と所要時間（手入力）';
+    panel.appendChild(label);
+    var row = document.createElement('div');
+    row.className = 'pn-mt-row';
+    var l1 = document.createElement('label');
+    l1.appendChild(document.createTextNode('開始 '));
+    var timeIn = document.createElement('input');
+    timeIn.type = 'time';
+    timeIn.className = 'pn-mt-time';
+    l1.appendChild(timeIn);
+    row.appendChild(l1);
+    var l2 = document.createElement('label');
+    l2.appendChild(document.createTextNode('所要 '));
+    var minIn = document.createElement('input');
+    minIn.type = 'number';
+    minIn.className = 'pn-mt-min';
+    minIn.min = '0';
+    minIn.step = '1';
+    minIn.inputMode = 'numeric';
+    l2.appendChild(minIn);
+    l2.appendChild(document.createTextNode(' 分'));
+    row.appendChild(l2);
+    panel.appendChild(row);
+    var apply = document.createElement('button');
+    apply.type = 'button';
+    apply.className = 'pn-mt-apply';
+    apply.textContent = 'この内容でセット';
+    apply.addEventListener('click', applyManualTime);
+    panel.appendChild(apply);
+    var note = document.createElement('p');
+    note.className = 'pn-mt-note';
+    note.textContent = 'セットすると画面が一度開き直します。所要時間（分）を入れると、タイマーなしでも「Finish」から保存できます。タイマーを使ったときはタイマーが優先されます。';
+    panel.appendChild(note);
+    var msg = document.createElement('p');
+    msg.className = 'pn-mt-msg';
+    msg.setAttribute('role', 'status');
+    panel.appendChild(msg);
+    panel.addEventListener('input', function () { mtDirty = true; });
+    return panel;
+  }
+
+  function ensureManualPanel() {
+    var st = manualPanelState();
+    var panel = document.getElementById(MT_ID);
+    if (!st) { if (panel) panel.remove(); mtLastSyncRaw = null; return; }
+    ensureStyle();
+    if (!panel) { panel = buildManualPanel(); mtLastSyncRaw = null; mtDirty = false; }
+    var stats = st.main.querySelector('.field.stats');
+    var rowEl = stats && stats.closest ? stats.closest('.row') : null;
+    if (rowEl) {
+      if (panel.previousElementSibling !== rowEl) rowEl.insertAdjacentElement('afterend', panel);
+    } else if (panel.nextElementSibling !== st.session) {
+      st.session.insertAdjacentElement('beforebegin', panel);
+    }
+    var raw = null;
+    try { raw = window.localStorage.getItem(DRAFT_PREFIX + st.url); } catch (e) { /* 読めなければ同期しない */ }
+    if (raw !== mtLastSyncRaw) {
+      mtLastSyncRaw = raw;
+      var ae = document.activeElement;
+      if (!mtDirty && !(ae && panel.contains(ae))) {
+        panel.querySelector('.pn-mt-time').value = st.stored.draft.time || '';
+        var dh = st.stored.draft.durationH;
+        panel.querySelector('.pn-mt-min').value =
+          dh != null && String(dh).trim() !== '' && Number.isFinite(Number(dh))
+            ? String(Math.round(Number(dh) * 60)) : '';
+      }
+    }
+  }
+
+  async function applyManualTime() {
+    var panel = document.getElementById(MT_ID);
+    if (!panel || mtApplying) return;
+    var msg = panel.querySelector('.pn-mt-msg');
+    var timeVal = panel.querySelector('.pn-mt-time').value || '';
+    var minVal = (panel.querySelector('.pn-mt-min').value || '').trim();
+    if (timeVal !== '' && !/^\d{2}:\d{2}$/.test(timeVal)) {
+      msg.textContent = '開始時刻を確認してください。';
+      return;
+    }
+    if (minVal !== '' && !/^\d+$/.test(minVal)) {
+      msg.textContent = '所要時間は分単位の数字で入れてください。';
+      return;
+    }
+    mtApplying = true;
+    msg.textContent = 'セットしています…';
+    // モジュール側の下書き保存が落ち着いてから読む（直前の入力を取りこぼさないため）
+    var t0 = Date.now();
+    while (Date.now() - t0 < 2500 && Date.now() - mtLastModuleInput < 800) await sleep(150);
+    var url = destUrl();
+    var o = url ? storedDraft(url) : null;
+    if (!url || !o) {
+      msg.textContent = '下書きが見つかりませんでした。';
+      mtApplying = false;
+      return;
+    }
+    if (o.startedAt != null) {
+      msg.textContent = 'タイマーが動いているため使えません。';
+      mtApplying = false;
+      return;
+    }
+    if (manualBlockedByOutbox(url)) {
+      msg.textContent = '保存の処理中のため使えません。';
+      mtApplying = false;
+      return;
+    }
+    o.draft.time = timeVal;
+    // 所要時間はモジュールのタイマー換算（ct）と同じ丸めで「時間」の文字列にする
+    o.draft.durationH = minVal === '' ? '' : String(Math.round(parseInt(minVal, 10) / 60 * 100) / 100);
+    try {
+      window.localStorage.setItem(DRAFT_PREFIX + url, JSON.stringify(o));
+      window.sessionStorage.setItem(MT_FLAG, JSON.stringify({ at: Date.now(), dest: url }));
+    } catch (e) {
+      msg.textContent = '書き込みできませんでした。';
+      mtApplying = false;
+      return;
+    }
+    msg.textContent = 'セットしました。画面を開き直します…';
+    await sleep(60);
+    window.location.reload();
+  }
+
+  // セット後の開き直しで、入力画面を自動で開く（本人が先に操作したら開かない）
+  function manualTimeInit() {
+    var flag = null;
+    try {
+      flag = JSON.parse(window.sessionStorage.getItem(MT_FLAG) || 'null');
+      window.sessionStorage.removeItem(MT_FLAG);
+    } catch (e) { flag = null; }
+    if (!flag || typeof flag.dest !== 'string' || Date.now() - (flag.at || 0) > 10 * 60 * 1000) return;
+    if (!storedDraft(flag.dest)) return;
+    var tries = 0;
+    var timer = setInterval(function () {
+      tries++;
+      if (draftTouched || tries > 40) { clearInterval(timer); return; }
+      if (document.querySelector('dialog.pn-te[open]')) { clearInterval(timer); return; }
+      var btn = document.querySelector('.pn-te-launch-button');
+      if (btn) { clearInterval(timer); btn.click(); }
+    }, 250);
+  }
+  document.addEventListener('input', function (e) {
+    var p = document.getElementById(MT_ID);
+    if (p && e.target && p.contains(e.target)) return; // パネル内の入力はモジュール側の変更に数えない
+    if (e.target && e.target.closest && e.target.closest('dialog.pn-te')) mtLastModuleInput = Date.now();
+  }, true);
+  document.addEventListener('change', function (e) {
+    if (e.target && e.target.closest && e.target.closest('dialog.pn-te')) mtLastModuleInput = Date.now();
+  }, true);
+  manualTimeInit();
+
   // ---------- 起動と監視 ----------
   var pending = false;
   function schedule() {
@@ -740,6 +965,7 @@
       updateDiff();
       ensureSetTools();
       renderPartChips();
+      ensureManualPanel();
     }, 80);
   }
 
