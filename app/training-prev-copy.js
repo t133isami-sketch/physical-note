@@ -154,6 +154,16 @@
       '@media (prefers-reduced-motion: reduce){#trainingEntryRoot .pn-te button:active,' +
       '.pn-te-launch-button:active,.pn-prev-copy-btn:active,.pn-tool-btn:active,' +
       '.pn-copy-prev:active,.pn-ex-chip:active{transform:none}}' +
+      // セグメント切り替えとダイアルの押し心地（ボタン以外の tappable。セグメントは上の input が押されるので label 側の :active で受ける）
+      '#trainingEntryRoot .pn-te .segment span{transition:transform .12s ease,background-color .15s ease,border-color .15s ease}' +
+      '#trainingEntryRoot .pn-te .segment:active span{transform:scale(.95)}' +
+      '#trainingEntryRoot .pn-te .dial-item{transition:transform .12s ease}' +
+      '#trainingEntryRoot .pn-te .dial-item:active{transform:scale(.94)}' +
+      '@media (prefers-reduced-motion: reduce){#trainingEntryRoot .pn-te .segment:active span,' +
+      '#trainingEntryRoot .pn-te .dial-item:active{transform:none}}' +
+      // チェック行（ラベル全体がタップ領域）の押し心地：全幅の行なので scale ではなく背景で返す
+      '#trainingEntryRoot .pn-te .check{border-radius:var(--radius-control);transition:background-color .15s ease}' +
+      '#trainingEntryRoot .pn-te .check:active{background:var(--fill)}' +
       // セット入力行のコンパクト化（「Set N：」だけ1行目、重量・回数・RPE・1RMは2行目に全部、メモは細く）
       '#trainingEntryRoot .sets{gap:.5rem}' +
       '#trainingEntryRoot .set{padding:.6rem}' +

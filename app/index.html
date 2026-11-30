@@ -88,7 +88,7 @@ button:disabled{opacity:.35;transform:none;cursor:default}
 /* 横スワイプでめくる領域 */
 .pager{position:relative;overflow:hidden;touch-action:pan-y;padding-bottom:6px}
 .pane{will-change:transform}
-.ghost{position:absolute;top:0;left:0;width:100%;pointer-events:none}
+.ghost{position:absolute;top:0;left:0;width:100%;pointer-events:none;will-change:transform}
 
 /* カード */
 .card{background:var(--card);border-radius:18px;margin:12px 16px 0;padding:14px 16px;box-shadow:0 1px 3px rgba(75,46,131,.08)}
@@ -168,6 +168,12 @@ button:disabled{opacity:.35;transform:none;cursor:default}
 @media (prefers-reduced-motion:reduce){#v-day,#v-list,#v-graph,#v-rm,.tredit,.tredit-card{animation:none}}
 .tredit-btns button,.te-del,.te-add-set,.te-add-ex{transition:transform .12s ease,opacity .15s ease}
 .tredit-btns button:active,.te-del:active,.te-add-set:active,.te-add-ex:active{transform:scale(.96)}
+.cal td button:active{transform:none}
+.cal td button:active span{background:var(--p100)}
+a.sheetlink{transition:opacity .12s ease}
+a.sheetlink:active{opacity:.55}
+.mngc .open{transition:opacity .12s ease}
+.mngc .open:active{opacity:.75}
 .te-ex-head{display:flex;gap:6px;align-items:center;margin:0 0 4px}
 .te-ex-name-in{flex:1;min-width:0;box-sizing:border-box;padding:8px 10px;border:1px solid #d9d0ea;border-radius:8px;font-size:16px;background:#fff;color:inherit}
 .te-add-ex{margin-top:2px}
@@ -209,7 +215,7 @@ button:disabled{opacity:.35;transform:none;cursor:default}
 /* カレンダー（下から出るシート） */
 .dim{position:fixed;inset:0;background:rgba(30,20,50,.38);z-index:30;opacity:0;pointer-events:none}
 .dim.on{pointer-events:auto}
-.sheet{position:fixed;left:0;right:0;bottom:-40px;max-width:560px;margin:0 auto;z-index:31;background:#fff;border-radius:24px 24px 0 0;padding:0 18px calc(58px + env(safe-area-inset-bottom));box-shadow:0 -8px 30px rgba(46,27,87,.18);transform:translate3d(0,120%,0);visibility:hidden;touch-action:none}
+.sheet{position:fixed;left:0;right:0;bottom:-40px;max-width:560px;margin:0 auto;z-index:31;background:#fff;border-radius:24px 24px 0 0;padding:0 18px calc(58px + env(safe-area-inset-bottom));box-shadow:0 -8px 30px rgba(46,27,87,.18);transform:translate3d(0,120%,0);visibility:hidden;touch-action:none;will-change:transform}
 .grab{padding:8px 0 12px}
 .grab i{display:block;width:40px;height:5px;border-radius:3px;background:#d9cfe9;margin:0 auto}
 .srow{display:flex;justify-content:space-between;align-items:center}
@@ -1367,7 +1373,7 @@ const gTidy=out=>{Object.keys(out).forEach(k=>{out[k]=out[k].filter(gFilled);});
 let gRowsC={};
 function gRows(y){
   y=+y||gThisYear();
-  const c=gRowsC[y];if(c&&Date.now()-c.at<15000)return c.p;
+  const c=gRowsC[y];if(c&&Date.now()-c.at<60000)return c.p;
   const p=(async()=>{
     const id=await gEnsureSheet();
     const main=gTidy(await gGet(id,G_ALL));
