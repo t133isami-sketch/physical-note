@@ -143,6 +143,17 @@
       '#trainingEntryRoot .pn-te .exercise-list li{animation:pnTeIn .2s ease both}' +
       '@media (prefers-reduced-motion: reduce){#trainingEntryRoot dialog.pn-te,' +
       '#trainingEntryRoot .pn-te .set,#trainingEntryRoot .pn-te .exercise-list li{animation:none}}' +
+      // ボタンの押し心地（入力画面の全ボタン＋追加スクリプトのボタン類）
+      '#trainingEntryRoot .pn-te button{transition:transform .12s ease,opacity .15s ease}' +
+      '#trainingEntryRoot .pn-te button:active{transform:scale(.96)}' +
+      '.pn-te-launch-button{transition:transform .12s ease,opacity .15s ease}' +
+      '.pn-te-launch-button:active{transform:scale(.97)}' +
+      '.pn-prev-copy-btn,.pn-tool-btn,.pn-copy-prev,.pn-ex-chip{transition:transform .12s ease,opacity .15s ease}' +
+      '.pn-prev-copy-btn:active,.pn-tool-btn:active,.pn-copy-prev:active{transform:scale(.95)}' +
+      '.pn-ex-chip:active{transform:scale(.93)}' +
+      '@media (prefers-reduced-motion: reduce){#trainingEntryRoot .pn-te button:active,' +
+      '.pn-te-launch-button:active,.pn-prev-copy-btn:active,.pn-tool-btn:active,' +
+      '.pn-copy-prev:active,.pn-ex-chip:active{transform:none}}' +
       // セット入力行のコンパクト化（「Set N：」だけ1行目、重量・回数・RPE・1RMは2行目に全部、メモは細く）
       '#trainingEntryRoot .sets{gap:.5rem}' +
       '#trainingEntryRoot .set{padding:.6rem}' +

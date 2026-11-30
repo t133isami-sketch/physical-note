@@ -166,6 +166,8 @@ button:disabled{opacity:.35;transform:none;cursor:default}
 .tredit{animation:pnFadeIn .18s ease both}
 .tredit-card{animation:pnRiseIn .28s cubic-bezier(.2,.8,.25,1) both}
 @media (prefers-reduced-motion:reduce){#v-day,#v-list,#v-graph,#v-rm,.tredit,.tredit-card{animation:none}}
+.tredit-btns button,.te-del,.te-add-set,.te-add-ex{transition:transform .12s ease,opacity .15s ease}
+.tredit-btns button:active,.te-del:active,.te-add-set:active,.te-add-ex:active{transform:scale(.96)}
 .te-ex-head{display:flex;gap:6px;align-items:center;margin:0 0 4px}
 .te-ex-name-in{flex:1;min-width:0;box-sizing:border-box;padding:8px 10px;border:1px solid #d9d0ea;border-radius:8px;font-size:16px;background:#fff;color:inherit}
 .te-add-ex{margin-top:2px}
