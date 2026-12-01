@@ -8,7 +8,7 @@
 //  6) セット入力行のコンパクト化（1行に収まる幅＋小さめの入力欄・メモ）※CSSのみ
 //  7) 入力中の下書きの保護（控えを取って消えていたら戻す／進行中の下書きがあれば開き直す）
 //  8) 開始時刻と所要時間の手入力（タイマーを使わなくても時刻・時間を記録できるようにする）
-//  9) セット追加の補助（キーボードの上に追従する「＋」ボタン／追加直後の自動フォーカス止め）
+//  9) 重量欄の「＋」ボタン（フォーカス中の入力欄に追従）／セット追加直後の自動フォーカス止め
 // 前回の記録は、既存モジュールが保存成功時に端末内へ残している履歴
 // （localStorage の pn.app.training.history.v2:<シートURL>）を読む。
 // 部位と種目の対応は、アプリ本体が読み込み済みの月の記録から集計する。
@@ -209,8 +209,8 @@
       '.pn-mt-msg{margin:6px 0 0;font-size:13px;color:light-dark(#4b2e83,#b79ced)}' +
       '.pn-mt-msg:empty{display:none}' +
       '@media (prefers-reduced-motion: reduce){.pn-mt-apply:active{transform:none}}' +
-      // セット追加の「＋」ボタン（キーボードの上に追従する浮動ボタン）
-      '.pn-addset-fab{position:fixed;right:14px;bottom:14px;z-index:80;width:52px;height:52px;' +
+      // 重量欄の「＋」ボタン（フォーカス中の入力欄に追従する浮動ボタン。位置は JS が top/left で決める）
+      '.pn-addset-fab{position:fixed;left:0;top:0;z-index:9999;width:52px;height:52px;' +
       'border-radius:50%;border:1px solid var(--hairline,#d2d2d7);background:#6a4c9c;color:#fff;' +
       'font-size:26px;line-height:1;display:flex;align-items:center;justify-content:center;' +
       'box-shadow:0 6px 18px rgba(0,0,0,.28);cursor:pointer;padding:0;' +
@@ -970,9 +970,19 @@
   //     入力中にキーボードの上へ出る白いバー（∧ ∨ ✓）は iOS Safari 標準の入力
   //     アシストバーで、ページ側の要素ではない（モジュール・画面本体のどちらにも
   //     該当する要素・記号・ツールバー実装がないことを実物で確認済み）。そこへボタンは
-  //     足せないので、重量欄にフォーカスがある間だけ、キーボードのすぐ上に追従する
-  //     「＋」をアドオン側で出す。置き場所はモーダルダイアログの内側（外だとダイアログ
-  //     の下に隠れて見えない・押せない）。キーボードの高さは visualViewport で拾う。
+  //     足せないので、重量欄にフォーカスがある間だけ、入力欄に追従する「＋」を
+  //     アドオン側で出す。置き場所はモーダルダイアログの内側（外だとダイアログ
+  //     の下に隠れて見えない・押せない）。
+  //     配置はキーボード高さの推定に頼らない。以前は visualViewport から求めた
+  //     キーボード高さ＋10px の位置に置いていたが、サードパーティ製キーボードでは
+  //     visualViewport の縮小量・変化タイミングが標準キーボードと異なり、推定が
+  //     小さく出て FAB の下半分がキーボード領域に入り込み、OS のキーボード
+  //     （Web コンテンツより常に前面）に隠れて押せなくなった（実機で確認）。
+  //     フォーカス中の入力欄はブラウザが必ず見える領域内へスクロールさせるので、
+  //     その getBoundingClientRect を基準に「入力欄の上（空きがなければ下、
+  //     それもなければ横）」へ置き、見えている領域（visualViewport）の内側へ
+  //     必ずクランプする。キーボードは見えている領域より下にしか来ないため、
+  //     推定がずれても重ならない。
   //     押すとフォーカス中の重量欄の先頭へ「+」を足す（既に「+」始まりなら何もしない）。
   //     モジュール側の数字検証は先頭の「+」を許す形（/^[+-]?(?:\d+...)$/、実物で
   //     確認済み）で、保存すると内訳テキストに「重量 +40kg」とそのまま残り、
@@ -1059,16 +1069,46 @@
     try { el.setSelectionRange(start + 1, end + 1); } catch (_) {}
     setTimeout(schedule, 60);
   }
+  var FAB_SIZE = 52;
+  var FAB_GAP = 8;
+  var FAB_EDGE = 14;
   function placeFab() {
     var fab = document.getElementById(FAB_ID);
     if (!fab) return;
-    var bottom = 14;
     var vv = window.visualViewport;
-    if (vv && typeof vv.height === 'number' && typeof window.innerHeight === 'number') {
-      var kb = window.innerHeight - vv.height - (vv.offsetTop || 0);
-      if (kb > 60) bottom = Math.round(kb) + 10;
+    var offTop = vv && typeof vv.offsetTop === 'number' ? vv.offsetTop : 0;
+    var offLeft = vv && typeof vv.offsetLeft === 'number' ? vv.offsetLeft : 0;
+    var visW = vv && typeof vv.width === 'number' ? vv.width : window.innerWidth;
+    var visH = vv && typeof vv.height === 'number' ? vv.height : window.innerHeight;
+    // 見えている領域（レイアウト座標）。キーボードはこの下端より下にしか来ない
+    var visTop = offTop;
+    var visBottom = offTop + visH;
+    // 横位置は見えている領域の右端（従来どおり）
+    var left = offLeft + visW - FAB_EDGE - FAB_SIZE;
+    var top = null;
+    var el = fabTarget;
+    if (el && el.isConnected && el.getBoundingClientRect) {
+      // getBoundingClientRect は見えている領域基準の座標。fixed の基準
+      // （レイアウト座標）へは visualViewport のオフセットを足して直す
+      var r = el.getBoundingClientRect();
+      var inputTop = r.top + offTop;
+      var inputBottom = r.bottom + offTop;
+      var above = inputTop - FAB_GAP - FAB_SIZE;
+      var below = inputBottom + FAB_GAP;
+      if (above >= visTop + 4) top = above; // 入力欄の上に空きがあればそこ
+      else if (below + FAB_SIZE <= visBottom - 4) top = below; // なければ入力欄のすぐ下
+      else top = inputTop + (r.height || 0) / 2 - FAB_SIZE / 2; // 最後は入力欄の横の高さ
     }
-    fab.style.bottom = bottom + 'px';
+    if (top == null) top = visBottom - FAB_EDGE - FAB_SIZE; // 欄が取れないときは見えている領域の右下
+    // 見えている領域からはみ出さないよう必ずクランプする（キーボード領域へは入らない）
+    if (visH >= FAB_SIZE + 16) {
+      if (top < visTop + 4) top = visTop + 4;
+      if (top > visBottom - 4 - FAB_SIZE) top = visBottom - 4 - FAB_SIZE;
+    }
+    fab.style.top = Math.round(top) + 'px';
+    fab.style.left = Math.round(left) + 'px';
+    fab.style.right = 'auto';
+    fab.style.bottom = 'auto';
   }
   function ensureFab() {
     var ctx = detailCtx();
@@ -1106,6 +1146,10 @@
     window.visualViewport.addEventListener('scroll', placeFab);
   }
   window.addEventListener('resize', placeFab);
+  // ダイアログ内のスクロールでは入力欄だけが動く（visualViewport のイベントが
+  // 来ないことがある）ので、スクロールにも追随させる（capture で内側の
+  // スクローラの分まで拾う）
+  document.addEventListener('scroll', placeFab, true);
 
   // ---------- 10) キーボードの統一（重量・回数・RPE） ----------
   // 本人の指示：重量・レップ数・RPE の入力欄では、スクリーンショットの数字
