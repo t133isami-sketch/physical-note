@@ -2310,7 +2310,9 @@ async function teSave(){
     }
     const numLabels=['重量','回数','分','秒','RPE','体重'];
     for(const e of teEx)for(const s of e.sets)for(const f of s){
-      if(numLabels.indexOf(f.label)>=0&&String(f.value).trim()!==''&&!/^\d+(\.\d+)?$/.test(String(f.value).trim())){
+      // 重量だけは「+40」（マシンでプレート分のみを記録する形）の先頭「+」を許す
+      const re=f.label==='重量'?/^\+?\d+(\.\d+)?$/:/^\d+(\.\d+)?$/;
+      if(numLabels.indexOf(f.label)>=0&&String(f.value).trim()!==''&&!re.test(String(f.value).trim())){
         msg('セット内訳の「'+f.label+'」には数字を入れてください');return;
       }
     }
