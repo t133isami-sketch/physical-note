@@ -8,6 +8,7 @@
 //  6) セット入力行のコンパクト化（1行に収まる幅＋小さめの入力欄・メモ）※CSSのみ
 //  7) 入力中の下書きの保護（控えを取って消えていたら戻す／進行中の下書きがあれば開き直す）
 //  8) 開始時刻と所要時間の手入力（タイマーを使わなくても時刻・時間を記録できるようにする）
+//  9) セット追加の補助（キーボードの上に追従する「＋」ボタン／追加直後の自動フォーカス止め）
 // 前回の記録は、既存モジュールが保存成功時に端末内へ残している履歴
 // （localStorage の pn.app.training.history.v2:<シートURL>）を読む。
 // 部位と種目の対応は、アプリ本体が読み込み済みの月の記録から集計する。
@@ -207,7 +208,15 @@
       '.pn-mt-note{margin:8px 0 0;font-size:12px;color:var(--text-2,#56565b);line-height:1.5}' +
       '.pn-mt-msg{margin:6px 0 0;font-size:13px;color:light-dark(#4b2e83,#b79ced)}' +
       '.pn-mt-msg:empty{display:none}' +
-      '@media (prefers-reduced-motion: reduce){.pn-mt-apply:active{transform:none}}';
+      '@media (prefers-reduced-motion: reduce){.pn-mt-apply:active{transform:none}}' +
+      // セット追加の「＋」ボタン（キーボードの上に追従する浮動ボタン）
+      '.pn-addset-fab{position:fixed;right:14px;bottom:14px;z-index:80;width:52px;height:52px;' +
+      'border-radius:50%;border:1px solid var(--hairline,#d2d2d7);background:#6a4c9c;color:#fff;' +
+      'font-size:26px;line-height:1;display:flex;align-items:center;justify-content:center;' +
+      'box-shadow:0 6px 18px rgba(0,0,0,.28);cursor:pointer;padding:0;' +
+      'transition:transform .12s ease,opacity .15s ease}' +
+      '.pn-addset-fab:active{transform:scale(.93)}' +
+      '@media (prefers-reduced-motion: reduce){.pn-addset-fab:active{transform:none}}';
     document.head.appendChild(st);
   }
 
@@ -954,6 +963,192 @@
   }, true);
   manualTimeInit();
 
+  // ---------- 9) 重量欄の「＋」ボタン／セット追加時の自動フォーカス止め ----------
+  // (a)「＋」ボタン：本人の用途はセット追加ではなく、重量欄へ「+40」のような値を
+  //     入れるための「+」文字の入力。マシン種目でマシン自体の重さが分からないとき、
+  //     プレート分の重さだけを +40 と記録する使い方をする。
+  //     入力中にキーボードの上へ出る白いバー（∧ ∨ ✓）は iOS Safari 標準の入力
+  //     アシストバーで、ページ側の要素ではない（モジュール・画面本体のどちらにも
+  //     該当する要素・記号・ツールバー実装がないことを実物で確認済み）。そこへボタンは
+  //     足せないので、重量欄にフォーカスがある間だけ、キーボードのすぐ上に追従する
+  //     「＋」をアドオン側で出す。置き場所はモーダルダイアログの内側（外だとダイアログ
+  //     の下に隠れて見えない・押せない）。キーボードの高さは visualViewport で拾う。
+  //     押すとフォーカス中の重量欄の先頭へ「+」を足す（既に「+」始まりなら何もしない）。
+  //     モジュール側の数字検証は先頭の「+」を許す形（/^[+-]?(?:\d+...)$/、実物で
+  //     確認済み）で、保存すると内訳テキストに「重量 +40kg」とそのまま残り、
+  //     1RM 表示も 40kg として計算される（実モジュールの smoke テストで確認済み）。
+  // (b) 自動フォーカス止め：セットが増えるとモジュールは最後のセット行の最初の入力欄へ
+  //     focus() する（詳細画面コンポーネントの useEffect、モジュール実物で確認済み）ため、
+  //     追加のたびにキーボードが勝手に出る。「Add set」が押された時点で抑止時間枠を開き、
+  //     その間に ol.sets 内の入力欄へプログラムからフォーカスが移ったら blur する。
+  //     本人が入力欄を直接タップした場合は、直前の pointerdown の対象で見分けて妨げない。
+  var FAB_ID = 'pnAddSetFab';
+  var suppressFocusUntil = 0;
+  var lastSetCount = -1;
+  var lastPointer = { t: 0, target: null };
+  var fabFiredAt = 0;
+  var fabTarget = null; // 最後にフォーカスした重量欄（「＋」の入力先）
+
+  function armSuppress() { suppressFocusUntil = Date.now() + 1200; }
+
+  // 重量欄の判別：セット行（fieldset.set）の中にあり、.field の幅クラスが w-kg か、
+  // ラベル文言が「重量」/「Weight」。基準体重（手入力）や加重／補助は対象外。
+  function isWeightInput(el) {
+    if (!el || el.tagName !== 'INPUT' || !el.closest) return false;
+    if (!el.closest('fieldset.set')) return false;
+    var f = el.closest('.field');
+    if (!f) return false;
+    if ((f.className || '').split(/\s+/).indexOf('w-kg') >= 0) return true;
+    var lab = f.querySelector('label');
+    var tx = lab ? lab.textContent.trim() : '';
+    return tx === '重量' || tx === 'Weight';
+  }
+
+  // 「＋」ボタンの表示先になる重量欄を追いかけ、表示の再評価を促す
+  document.addEventListener('focusin', function (e) {
+    if (isWeightInput(e.target)) fabTarget = e.target;
+    schedule();
+  }, true);
+  document.addEventListener('focusout', function () { setTimeout(schedule, 60); }, true);
+
+  document.addEventListener('pointerdown', function (e) {
+    lastPointer = { t: Date.now(), target: e.target };
+  }, true);
+
+  // 「Add set」が押されたら、モジュールの再描画・自動フォーカスより前に時間枠を開く。
+  // 前回コピー等がプログラムから click() した場合も、click イベントは伝播するので拾える。
+  document.addEventListener('click', function (e) {
+    var root = entryRoot();
+    if (!root || !e.target || !root.contains(e.target)) return;
+    var b = e.target.closest ? e.target.closest('button') : null;
+    if (b && (b.textContent.trim() === 'Add set' || b.textContent.trim() === 'セットを追加')) armSuppress();
+  }, true);
+
+  document.addEventListener('focusin', function (e) {
+    if (Date.now() > suppressFocusUntil) return;
+    var el = e.target;
+    if (!el || !el.closest || !el.closest('ol.sets')) return;
+    if (Date.now() - lastPointer.t < 700 && lastPointer.target) {
+      var t = lastPointer.target;
+      if (t === el || el.contains(t) || (t.contains && t.contains(el))) return; // 本人のタップ
+    }
+    el.blur();
+  }, true);
+
+  // クリック経由でない追加（将来の経路追加）への保険：行数が増えたら時間枠を開く
+  function trackSetCount() {
+    var ctx = detailCtx();
+    if (!ctx) { lastSetCount = -1; return; }
+    var n = setRows(ctx.root).length;
+    if (lastSetCount >= 0 && n > lastSetCount) armSuppress();
+    lastSetCount = n;
+  }
+
+  // 「＋」を押したとき：フォーカス中の重量欄の先頭へ「+」を足す。
+  // 値の書き換えは既存の setValue（ネイティブセッター＋input イベント）で行い、
+  // モジュール（React）の状態にも反映させる。キャレットは「+」の分だけ後ろへずらす。
+  function onFabPlus() {
+    var el = fabTarget;
+    if (!el || !el.isConnected || !isWeightInput(el)) return;
+    if (document.activeElement !== el) { try { el.focus(); } catch (_) {} }
+    var v = el.value || '';
+    if (v.trim().charAt(0) === '+') return; // 既に「+」始まりなら二重に付けない
+    var start = 0, end = 0;
+    try { start = el.selectionStart || 0; end = el.selectionEnd || 0; } catch (_) {}
+    setValue(el, '+' + v);
+    try { el.setSelectionRange(start + 1, end + 1); } catch (_) {}
+    setTimeout(schedule, 60);
+  }
+  function placeFab() {
+    var fab = document.getElementById(FAB_ID);
+    if (!fab) return;
+    var bottom = 14;
+    var vv = window.visualViewport;
+    if (vv && typeof vv.height === 'number' && typeof window.innerHeight === 'number') {
+      var kb = window.innerHeight - vv.height - (vv.offsetTop || 0);
+      if (kb > 60) bottom = Math.round(kb) + 10;
+    }
+    fab.style.bottom = bottom + 'px';
+  }
+  function ensureFab() {
+    var ctx = detailCtx();
+    var fab = document.getElementById(FAB_ID);
+    // 出すのは「詳細画面で、重量欄にフォーカスがある間」だけ
+    var active = document.activeElement;
+    var show = !!ctx && !!fabTarget && fabTarget.isConnected &&
+      active === fabTarget && isWeightInput(fabTarget);
+    if (!show) { if (fab) fab.remove(); return; }
+    var dlg = ctx.root.querySelector('dialog.pn-te');
+    if (!dlg) { if (fab) fab.remove(); return; }
+    ensureStyle();
+    if (!fab) {
+      fab = document.createElement('button');
+      fab.id = FAB_ID;
+      fab.type = 'button';
+      fab.className = 'pn-addset-fab';
+      fab.textContent = '＋';
+      fab.setAttribute('aria-label', '重量に「+」を入力');
+      fab.addEventListener('pointerdown', function (e) {
+        e.preventDefault(); // 入力欄からフォーカスを奪わず、キーボードを開いたままにする
+        fabFiredAt = Date.now();
+        onFabPlus();
+      });
+      fab.addEventListener('click', function (e) {
+        if (Date.now() - fabFiredAt < 500) { e.preventDefault(); return; }
+        onFabPlus(); // キーボード操作など pointerdown を伴わないクリック
+      });
+    }
+    if (fab.parentElement !== dlg) dlg.appendChild(fab);
+    placeFab();
+  }
+  if (window.visualViewport && window.visualViewport.addEventListener) {
+    window.visualViewport.addEventListener('resize', placeFab);
+    window.visualViewport.addEventListener('scroll', placeFab);
+  }
+  window.addEventListener('resize', placeFab);
+
+  // ---------- 10) キーボードの統一（重量・回数・RPE） ----------
+  // 本人の指示：重量・レップ数・RPE の入力欄では、スクリーンショットの数字
+  // キーパッド（数字＋小数点「.」＋削除、いわゆる decimal パッド）を、どんな時も
+  // 固定で出す。実物の現状（モジュール training-entry-C54xiVcN.js と実DOMで確認）:
+  // セット行の数値欄は共通部品 Jt が <input type="text" inputMode={mode}> を描き、
+  // mode は 重量（Weight）= decimal / RPE = decimal / 回数（Reps）= numeric。
+  // 回数だけ numeric で「.」のないキーパッドになるため、欄ごとにキーボードが違う。
+  // type は全て text、pattern 属性は無し。なお保存済み記録の編集画面（画面本体の
+  // teRenderSets）は、メモ・加重／補助以外の全欄に最初から decimal を付けている
+  // ため、そちらは変更不要（実物で確認済み）。
+  // 判別方法：Jt は .field の中にラベル要素を必ず描く（詳細レイアウトでは
+  // 重量 / 回数 / RPE、コンパクト表示では隠しラベル Weight / Reps / RPE）。
+  // コンパクト表示では .field に幅クラス w-kg / w-rep / w-rpe も付く。
+  // ラベル文言か幅クラスのどちらかが一致した欄だけを対象にし、時間（Time）・
+  // 基準体重・加重／補助・メモ等の欄には触れない。
+  // 設定はアドオン側で inputmode="decimal" を上書きするだけ（モジュール本体は
+  // 無改造）。React は props の変わらない属性を再描画で書き直さないため上書きは
+  // 保たれ、行が作り直された場合は監視（schedule）で付け直す。
+  var KB_TARGET_LABELS = { '重量': 1, '回数': 1, 'RPE': 1, 'Weight': 1, 'Reps': 1 };
+  var KB_TARGET_CLASSES = { 'w-kg': 1, 'w-rep': 1, 'w-rpe': 1 };
+  function isKbTargetInput(inp) {
+    var f = inp.closest ? inp.closest('.field') : null;
+    if (!f) return false;
+    var cls = (f.className || '').split(/\s+/);
+    for (var i = 0; i < cls.length; i++) if (KB_TARGET_CLASSES[cls[i]]) return true;
+    var lab = f.querySelector('label');
+    return !!(lab && KB_TARGET_LABELS[lab.textContent.trim()]);
+  }
+  function unifySetInputModes() {
+    var root = entryRoot();
+    if (!root) return;
+    var rows = setRows(root);
+    for (var i = 0; i < rows.length; i++) {
+      var inputs = rows[i].querySelectorAll('input');
+      for (var j = 0; j < inputs.length; j++) {
+        if (isKbTargetInput(inputs[j]) && inputs[j].inputMode !== 'decimal') {
+          inputs[j].inputMode = 'decimal';
+        }
+      }
+    }
+  }
+
   // ---------- 起動と監視 ----------
   var pending = false;
   function schedule() {
@@ -966,6 +1161,9 @@
       ensureSetTools();
       renderPartChips();
       ensureManualPanel();
+      trackSetCount();
+      ensureFab();
+      unifySetInputModes();
     }, 80);
   }
 
