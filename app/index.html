@@ -134,6 +134,10 @@ button:disabled{opacity:.35;transform:none;cursor:default}
 .trexname small{font-size:12px;font-weight:400;color:var(--sub);margin-left:4px}
 .trsets{margin:6px 0 0;padding:0;list-style:none;font-size:15px;line-height:1.7}
 .trsets li{display:flex;flex-direction:column;margin-bottom:4px}
+/* 日ビュー（.trday2）の記録カードだけ、セット行の縦間隔を詰める。一覧（.trday）・種目別には効かせない */
+.trday2 .trex{margin-top:10px;padding-top:8px}
+.trday2 .trsets{margin-top:4px;line-height:1.4}
+.trday2 .trsets li{margin-bottom:2px}
 .trnote{display:flex;align-items:flex-start;gap:6px;color:var(--sub);font-size:14px;overflow-wrap:anywhere}
 .trnote svg{flex:none;margin-top:3px;color:var(--p600)}
 .trdetail,.trmemo{font-size:14px;margin-top:10px;overflow-wrap:anywhere;white-space:pre-wrap}
