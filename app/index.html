@@ -2514,13 +2514,17 @@ let rmStep=2.5;
 const rmText=v=>String(v==null?'':v).normalize('NFKC').trim();
 // 推定1RM（0.1kg単位）。重量が0より大きく1000以下、回数が1〜30の整数のときだけ。
 // 0.1kg単位に丸めて0以下になる小さすぎる重量（0.01kg など）も null（表の % が計算できないため）
-function rmEstimate(w,r){
+// 未丸めの推定1RM（表の計算用）。条件は rmEstimate と同じ（丸めて0以下になる値は null）
+function rmExact(w,r){
   const ws=rmText(w),rs=rmText(r),a=Number(ws),b=Number(rs);
   if(ws===''||rs===''||!Number.isFinite(a)||a<=0||a>1000||!Number.isInteger(b)||b<1||b>30)return null;
-  const v=Math.round((b===1?a:a*(1+b/30))*10)/10;
-  return v>0?v:null;
+  const v=b===1?a:a*(1+b/30);
+  return Math.round(v*10)/10>0?v:null;
 }
-const rmRound=(v,step)=>Math.round(Math.round(v/step)*step*10)/10;
+// 表示用の推定1RM（0.1kg単位）
+function rmEstimate(w,r){const v=rmExact(w,r);return v==null?null:Math.round(v*10)/10;}
+// 刻みに丸める。.5境界は切り上げで統一（浮動小数点の誤差で 47.4999… になっても切り捨てない）
+const rmRound=(v,step)=>Math.round(Math.round(v/step+1e-9)*step*10)/10;
 const rmForReps=(rm,r)=>r===1?rm:rm/(1+r/30);
 // 表の中身（純粋な関数）：pct は [%, kg]、reps は [回数, kg, %]
 function rmTables(rm,step){
@@ -2542,7 +2546,7 @@ function paintRM(){
     const none='<tbody><tr><td class="empty" colspan="3">—</td></tr></tbody>';
     $('rmPct').innerHTML=none;$('rmReps').innerHTML=none;return;
   }
-  const t=rmTables(rm,rmStep);
+  const t=rmTables(rmExact($('rmW').value,$('rmR').value),rmStep); // 表は0.1kgに丸める前の値から計算する
   $('rmPct').innerHTML='<thead><tr><th>%</th><th>重量</th></tr></thead><tbody>'+t.pct.map(([p,kg])=>'<tr><td>'+p+'%</td><td>'+rmKg(kg)+'kg</td></tr>').join('')+'</tbody>';
   $('rmReps').innerHTML='<thead><tr><th>回数</th><th>重量</th><th>%</th></tr></thead><tbody>'+t.reps.map(([r,kg,p])=>'<tr><td>'+r+'rep</td><td>'+rmKg(kg)+'kg</td><td>'+p+'%</td></tr>').join('')+'</tbody>';
 }
