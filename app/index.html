@@ -2442,6 +2442,8 @@ function avgRows(d){
 // 朝体重の直近のペース（前月分も読み込んで最大35日分で計算）。目標まで届く見込みがあれば週数も添える。
 function weightPace(ym,d,tgt){
   const prevYm=addMonth(ym,-1),prev=S.cache[prevYm];need(prevYm,true);
+  // 前月が今年のシート内にあるのに、まだ読み込み中なら出さない（読み込み前後で窓が変わり、値が変わって見えるのを防ぐ）。読み込み完了で描き直される
+  if(inYear(prevYm)&&!prev&&!S.failed[prevYm])return '';
   const pts=[];
   [prev,d].forEach(dd=>{if(dd)dd.days.forEach(r=>{if(r.am!=null)pts.push([r.date,r.am]);});});
   pts.sort((a,b)=>a[0]<b[0]?-1:1);
