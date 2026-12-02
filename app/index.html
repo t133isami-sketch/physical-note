@@ -349,6 +349,8 @@ body::before{top:var(--top,0px)}
 #pnLogViewer .lv-body{padding:8px 14px 18px;overflow:auto;max-height:calc(90vh - 56px)}
 #pnLogViewer .lv-note{font-size:13px;color:var(--sub);margin:8px 0}
 .pn-log-open{display:inline-block;margin:6px 0 2px;background:#fff;border:1px solid #d9d0ea;color:#6a4c9c;border-radius:999px;padding:7px 16px;font-size:14px;font-weight:700;cursor:pointer}
+.te-ex-head{flex-wrap:wrap}
+.te-ex-sel{font-size:14px;padding:5px 8px;border:1px solid #d9d0ea;border-radius:8px;background:#fff;color:var(--ink)}
 </style>
 <link rel="stylesheet" href="../training-entry/module/training-entry-nfpa-enb.css">
 </head>
@@ -2199,6 +2201,7 @@ function teOpen(i){
     const parsed=trParse(t.detail);
     if(parsed)teEx=parsed.map(e=>({name:e.name,kind:e.kind,mode:e.mode,sets:e.sets.map(x=>teParseFrag(e,x))}));
   }
+  else if(!t.detail&&t.kind!=='オフ')teEx=[]; // 内訳が空の記録にも、種目を足せる
   teRenderSets();
   te$('teMsg').textContent='';
   te$('trEdit').classList.remove('hide');
@@ -2208,6 +2211,14 @@ function teClose(){te$('trEdit').classList.add('hide');teCur=null;}
 // 内訳テキストを項目（ラベル＋値）へ分解し、値を直して同じ書式へ戻す。単位は値から外して持ち、戻すときに付け直す。
 // 分からない断片は raw のまま保持し、編集対象にしない（書式を壊さないため）。
 let teEx=null;
+// 追加する種目の1セット目の項目（保存形式はアプリの内訳と同じ：通常＝重量、自重＝「自重のみ」、回数制＝回数＋RPE、時間制＝分＋秒）
+function teNewSet(kind,mode){
+  const f=[];
+  if(kind==='自重')f.push({label:'体重',value:'',fixed:'自重のみ'});else f.push({label:'重量',value:''});
+  if(mode==='時間制'){f.push({label:'分',value:''});f.push({label:'秒',value:''});}
+  else{f.push({label:'回数',value:''});f.push({label:'RPE',value:''});}
+  return f;
+}
 function teParseFrag(ex,frag){
   const segs=String(frag).split('／');const fields=[];
   segs.forEach((sg,idx)=>{
@@ -2260,6 +2271,11 @@ function teRenderSets(){
       const nin=document.createElement('input');nin.type='text';nin.className='te-ex-name-in';nin.placeholder='種目名（例：スクワット）';nin.maxLength=60;nin.value=e.name||'';
       nin.addEventListener('input',()=>{e.name=nin.value;});
       head.appendChild(nin);
+      [['kind',['通常','自重']],['mode',['回数制','時間制']]].forEach(([key,opts])=>{
+        const sel=document.createElement('select');sel.className='te-ex-sel';sel.setAttribute('aria-label',key==='kind'?'種目の区分':'入力方式');
+        opts.forEach(o=>{const op=document.createElement('option');op.value=o;op.textContent=o;if(e[key]===o)op.selected=true;sel.appendChild(op);});
+        sel.addEventListener('change',()=>{e[key]=sel.value;e.sets=[teNewSet(e.kind,e.mode)];teRenderSets();});
+        head.appendChild(sel);});
       const xdel=document.createElement('button');xdel.type='button';xdel.className='te-mini';xdel.textContent='種目を削除';
       xdel.addEventListener('click',()=>{teEx.splice(ei,1);teRenderSets();});
       head.appendChild(xdel);wrap.appendChild(head);
@@ -2291,13 +2307,28 @@ function teRenderSets(){
   });
   const ax=document.createElement('button');ax.type='button';ax.className='te-mini te-add-ex';ax.textContent='＋ 種目を追加';
   ax.addEventListener('click',()=>{
-    teEx.push({name:'',kind:'通常',mode:'回数制',isNew:true,sets:[[{label:'重量',value:''},{label:'回数',value:''}]]});
+    teEx.push({name:'',kind:'通常',mode:'回数制',isNew:true,sets:[teNewSet('通常','回数制')]});
     teRenderSets();
     const ins=box.querySelectorAll('.te-ex-name-in');
     if(ins.length)ins[ins.length-1].focus();
   });
   box.appendChild(ax);
 }
+// 入力画面から「この日の記録に続きを追加」を開く：保存済みのその日の記録を最新の状態で読み直し、既存の編集ダイアログ（同じ記録ID・監査ログ付き・原子的バッチ）で種目の追加欄を開く
+window.pnCanAppend=()=>!DEMO&&!!gExBind;
+window.pnAppendToDay=async function(date){
+  if(!window.pnCanAppend())return {ok:false,msg:'この表示では編集できません'};
+  if(!/^\d{4}-\d{2}-\d{2}$/.test(String(date||''))||!inYear(ymOf(date)))return {ok:false,msg:'日付を確認してください'};
+  try{await fetchMonth(ymOf(date));}catch(_){}
+  const d=S.cache[ymOf(date)],recs=(d&&d.training||[]).filter(t=>t.date===date&&t.kind!=='オフ');
+  if(!recs.length)return {ok:false,msg:'この日に保存済みの記録がありません'};
+  recs.sort((a,b)=>String(a.start||'').localeCompare(String(b.start||'')));
+  const t=recs[recs.length-1]; // 開始時刻が最も遅い記録（同じ日に複数あるとき）
+  teList=[t];teOpen(0);
+  if(!teEx)return {ok:false,msg:'この記録は内訳の形式が違うため、ここでは追加できません',opened:true};
+  const ax=te$('teSets').querySelector('.te-add-ex');if(ax)ax.click();
+  return {ok:true,count:recs.length};
+};
 document.addEventListener('click',e=>{
   const b=e.target&&e.target.closest?e.target.closest('[data-tedit]'):null;
   if(b){teOpen(+b.dataset.tedit);return;}
