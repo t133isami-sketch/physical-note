@@ -1038,6 +1038,7 @@
     if (Date.now() > suppressFocusUntil) return;
     var el = e.target;
     if (!el || !el.closest || !el.closest('ol.sets')) return;
+    if (Date.now() - (window.pnLastTabAt || 0) < 500) return; // キーボードのTabで入った場合は妨げない
     if (Date.now() - lastPointer.t < 700 && lastPointer.target) {
       var t = lastPointer.target;
       if (t === el || el.contains(t) || (t.contains && t.contains(el))) return; // 本人のタップ

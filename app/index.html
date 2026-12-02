@@ -2661,6 +2661,26 @@ document.addEventListener('visibilitychange',()=>{if(document.visibilityState===
 </script>
 <div id="trainingEntryRoot"></div>
 <script>window.pnTrainingBridge={selectedDate:()=>S.date,mode:DEMO?'preview':'personal',allowedYear:gEntryYear(),destination:gExDest,prepare:gTrainingPrepare,save:gTrainingSave,check:gTrainingCheck};</script>
+<script>
+// 入力ダイアログ（モーダル）でTabがダイアログの外（ブラウザ側）へ抜けないよう、最後↔最初で循環させる。入力モジュール本体は触らない
+document.addEventListener('keydown',function(e){
+  if(e.key==='Tab')window.pnLastTabAt=Date.now(); // 追加スクリプトの「セット追加直後の自動フォーカス止め」が、キーボードのTab移動を止めないための印
+  if(e.key!=='Tab'||e.defaultPrevented||e.altKey||e.ctrlKey||e.metaKey)return;
+  var d=document.querySelector('#trainingEntryRoot dialog[open]');
+  if(!d||!d.matches(':modal'))return;
+  var seen={},f=[].filter.call(d.querySelectorAll('a[href],button,input,select,textarea,summary,[tabindex]'),function(el){
+    if(el.disabled||el.tabIndex<0||el.type==='hidden'||el.closest('[inert]')||!el.getClientRects().length||getComputedStyle(el).visibility==='hidden')return false;
+    if(el.type==='radio'&&el.name){ // ラジオはグループごとに1つ（選択中、なければ先頭）だけがTabの停止位置
+      var g=d.querySelectorAll('input[type=radio][name="'+el.name.replace(/"/g,'\\"')+'"]'),c=[].find.call(g,function(r){return r.checked;})||g[0];
+      if(el!==c)return false;}
+    return true;});
+  if(!f.length)return;
+  var a=document.activeElement,first=f[0],last=f[f.length-1];
+  if(e.shiftKey){if(a===first||a===d||!d.contains(a)){e.preventDefault();last.focus();}}
+  else if(a===last||!d.contains(a)){e.preventDefault();first.focus();}
+  else if(a===d){e.preventDefault();first.focus();}
+},true);
+</script>
 <script type="module" src="../training-entry/module/training-entry-C54xiVcN.js"></script>
 <script src="./training-prev-copy.js" defer></script>
 </body>
