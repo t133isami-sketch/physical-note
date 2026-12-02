@@ -336,6 +336,9 @@ svg text{font-family:inherit}
 .dim,.keyp{top:var(--top,0px);bottom:calc(0px - var(--gap,0px))}
 body::before{top:var(--top,0px)}
 .ptr,.load{top:calc(env(safe-area-inset-top) + var(--top,0px))}
+/* 試作（プレビュー）画面：自重×時間制では「体重の扱い」を選ぶ欄が出ないので、「選びます」という注記を実態に合わせる（CSSだけ。入力モジュール本体は触らない） */
+#trainingEntryRoot :has(input[name^="mode-"][value="time"]:checked) .info[aria-label="自重の参照体重"] .hint{display:none}
+#trainingEntryRoot :has(input[name^="mode-"][value="time"]:checked) .info[aria-label="自重の参照体重"]::after{content:"時間制では体重の扱いと加重・補助は選べません（この試作では記録文に体重情報は入りません）。";display:block;margin-top:.25rem;font-size:.85rem;color:var(--text-2,#56565b)}
 </style>
 <link rel="stylesheet" href="../training-entry/module/training-entry-nfpa-enb.css">
 </head>
