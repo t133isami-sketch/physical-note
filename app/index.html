@@ -2465,7 +2465,7 @@ function paintGraph(){
   const ym=S.graphYm;$('gMonth').textContent=ymLabel(ym);
   const d=need(ym);
   $('graphPane').classList.toggle('loading',!d);
-  if(!d){['chartW','chartK','gAvg'].forEach(i=>$(i).innerHTML='<div class="empty">'+(S.failed[ym]?'読み込めませんでした':'読み込み中…')+'</div>');return;}
+  if(!d){['chartW','chartK','gAvg'].forEach(i=>$(i).innerHTML='<div class="empty">'+(S.failed[ym]?'読み込めませんでした':'読み込み中…')+'</div>');['gW','gK','gN'].forEach(i=>$(i).textContent='');return;} // 前の月の目標・ペース・日数を残さない
   const n=new Date(Date.UTC(+ym.slice(0,4),+ym.slice(5,7),0)).getUTCDate();
   const W=330,H=170,L=34,R=8,T=10,B=22;
   const x=i=>L+(W-L-R)*(i/(n-1));
