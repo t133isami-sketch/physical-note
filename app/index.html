@@ -135,13 +135,14 @@ button:disabled{opacity:.35;transform:none;cursor:default}
 .trsets{margin:6px 0 0;padding:0;list-style:none;font-size:15px;line-height:1.7}
 .trsets li{display:flex;flex-direction:column;margin-bottom:4px}
 /* 日ビュー（.trday2）の記録カードだけ、セット行の縦間隔を詰める。一覧（.trday）・種目別には効かせない */
-.trday2 .trex{margin-top:10px;padding-top:8px}
-.trday2 .trsets{margin-top:4px;line-height:1.4}
-.trday2 .trsets li{margin-bottom:2px}
+.trday2 .trex{margin-top:6px;padding-top:6px}
+.trday2 .trsets{margin-top:2px;line-height:1.25}
+.trday2 .trsets li{margin-bottom:0}
+.trday2 .tredit-row{margin-top:4px}
 .trnote{display:flex;align-items:flex-start;gap:6px;color:var(--sub);font-size:14px;overflow-wrap:anywhere}
 .trnote svg{flex:none;margin-top:3px;color:var(--p600)}
 .trdetail,.trmemo{font-size:14px;margin-top:10px;overflow-wrap:anywhere;white-space:pre-wrap}
-.trday2+.trday2{border-top:1px solid var(--line);margin-top:14px;padding-top:12px}
+.trday2+.trday2{border-top:1px solid var(--line);margin-top:10px;padding-top:8px}
 .trheadparts{display:flex;flex-wrap:wrap;gap:6px}
 .trheadparts .trchip{margin:0}
 .exchip{cursor:pointer;border:0;font:inherit}
@@ -1992,7 +1993,7 @@ function trainDayHtml(t,i){
     +'<div class="trhead"><span class="trheadparts">'+(isOff?'オフ':(parts.length?parts.map(p=>'<span class="trchip">'+esc(p)+'</span>').join(''):'部位未記入'))+'</span><span class="tag '+(isOff?'':'p')+'">'+esc(isOff?'オフ':(t.kind||'トレーニング'))+'</span></div>'
     +(meta?'<p class="trmeta num">'+meta+'</p>':'')
     +(ex?ex.map(e=>'<div class="trex"><p class="trexname">'+esc(e.name)+'</p><ul class="trsets num">'
-      +e.sets.map((x,i)=>'<li><span>set '+(i+1)+'：'+esc(trSetText(e,x))+'</span>'+(trMemo(x)?'<span class="trnote">'+TR_MEMO_ICON+esc(trMemo(x))+'</span>':'')+'</li>').join('')+'</ul></div>').join('')
+      +e.sets.map((x,i)=>'<li><span>'+esc(trCompactSet(e,x,i))+'</span></li>').join('')+'</ul></div>').join('')
       :(t.detail?'<p class="trdetail">'+esc(t.detail)+'</p>':''))
     +(t.memo?'<p class="trmemo">'+esc(t.memo)+'</p>':'')
     +(!DEMO&&!isOff?'<div class="tredit-row"><button type="button" class="tredit-open" data-tedit="'+i+'">編集</button></div>':'')
@@ -2032,6 +2033,14 @@ function trSetBase(ex,x){
   if(ex.kind==='通常'){const rm=trRM(v('重量'),v('回数'));return (v('重量')||'—')+'/'+(v('回数')?v('回数').replace(/回$/,''):'—')+'rep'+(rm==null?'':'（1RM '+rm+'kg）');}
   const w=x.match(/^体重 ([^（]+)（手入力）/),adj=v('加重・補助');
   return (x.startsWith('自重のみ')?'自重':w&&w[1]!=='—'?'体重'+w[1]:'自重')+(adj||'')+'/'+(v('回数')?v('回数').replace(/回$/,''):'—')+'rep';
+}
+// セット1行の簡潔表示（日ビュー用）：「番号：重量×回数」。単位（kg・回）は付けず、RPEは回数の後ろ、メモは「（メモ）」で末尾。
+// 表示だけで、保存される記録文の形式は変えない
+function trCompactSet(ex,x,i){
+  const rp=(String(x).match(/(?:^|／)RPE ([^／]+)/)||[])[1];
+  const base=trSetBase(ex,x).replace(/（1RM [^）]*）$/,'').replace(/kg/g,'').replace(/rep$/,'').replace('/','×');
+  const memo=trMemo(x);
+  return (i+1)+'：'+base+(rp&&rp!=='—'?' RPE'+rp:'')+(memo?'（'+memo+'）':'');
 }
 function trListHtml(d,byDate){
   const ts=d.training.slice().sort((a,b)=>byDate(a.date,b.date));
