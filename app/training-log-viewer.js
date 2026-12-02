@@ -33,7 +33,7 @@
     var api = window.pnTrainingLog;
     if (typeof api !== 'function') { body.innerHTML = '<p class="lv-note">記録を読み取れませんでした。</p>'; return; }
     api().then(function (r) {
-      var head = '<p class="lv-note">' + r.year + '年の記録 ' + r.count + '件（新しい順・見るだけ）' +
+      var head = '<p class="lv-note">' + r.year + '年 ' + r.count + '件' +
         (r.failed ? '・読み込めない月が' + r.failed + 'か月あります' : '') + '</p>';
       body.innerHTML = head + (r.count ? r.html : '<p class="lv-note">この年のトレーニング記録はまだありません。</p>');
       body.scrollTop = 0;

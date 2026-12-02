@@ -843,10 +843,6 @@
     apply.textContent = 'この内容でセット';
     apply.addEventListener('click', applyManualTime);
     panel.appendChild(apply);
-    var note = document.createElement('p');
-    note.className = 'pn-mt-note';
-    note.textContent = 'セットすると画面が一度開き直します。所要時間（分）を入れると、タイマーなしでも「Finish」から保存できます。タイマーを使ったときはタイマーが優先されます。';
-    panel.appendChild(note);
     var msg = document.createElement('p');
     msg.className = 'pn-mt-msg';
     msg.setAttribute('role', 'status');

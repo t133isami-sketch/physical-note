@@ -337,9 +337,6 @@ svg text{font-family:inherit}
 .dim,.keyp{top:var(--top,0px);bottom:calc(0px - var(--gap,0px))}
 body::before{top:var(--top,0px)}
 .ptr,.load{top:calc(env(safe-area-inset-top) + var(--top,0px))}
-/* 試作（プレビュー）画面：自重×時間制では「体重の扱い」を選ぶ欄が出ないので、「選びます」という注記を実態に合わせる（CSSだけ。入力モジュール本体は触らない） */
-#trainingEntryRoot :has(input[name^="mode-"][value="time"]:checked) .info[aria-label="自重の参照体重"] .hint{display:none}
-#trainingEntryRoot :has(input[name^="mode-"][value="time"]:checked) .info[aria-label="自重の参照体重"]::after{content:"時間制では体重の扱いと加重・補助は選べません（この試作では記録文に体重情報は入りません）。";display:block;margin-top:.25rem;font-size:.85rem;color:var(--text-2,#56565b)}
 /* 入力画面から開く記録ビューア（読み取り専用。入力モジュールのダイアログとは別のダイアログを重ねる） */
 #pnLogViewer{margin:auto;border:0;border-radius:18px;padding:0;width:min(calc(100vw - 24px),560px);max-height:90vh;background:var(--bg);color:var(--ink);box-shadow:0 12px 40px rgba(42,34,56,.35)}
 #pnLogViewer::backdrop{background:rgba(42,34,56,.45)}
@@ -351,6 +348,8 @@ body::before{top:var(--top,0px)}
 .pn-log-open{display:inline-block;margin:6px 0 2px;background:#fff;border:1px solid #d9d0ea;color:#6a4c9c;border-radius:999px;padding:7px 16px;font-size:14px;font-weight:700;cursor:pointer}
 .te-ex-head{flex-wrap:wrap}
 .te-ex-sel{font-size:14px;padding:5px 8px;border:1px solid #d9d0ea;border-radius:8px;background:#fff;color:var(--ink)}
+/* 入力モジュールの説明文（本体は触らず、非表示にするだけ）。文面の印は training-guide-hide.js が付ける */
+#trainingEntryRoot .notice,[data-pn-guide]{display:none!important}
 </style>
 <link rel="stylesheet" href="../training-entry/module/training-entry-nfpa-enb.css">
 </head>
@@ -413,28 +412,20 @@ body::before{top:var(--top,0px)}
   <form class="keyc" id="keyForm" autocomplete="off">
     <h2>Physical Note</h2>
     <div id="gBox" hidden>
-      <p>Googleでログインすると、あなたのGoogleドライブに記録シートができて、すぐに使えます。アプリが触れるのは、このアプリが作ったシートだけです。<a href="../start/privacy.html" style="color:var(--p600)">プライバシーポリシー</a></p>
+      <p><a href="../start/privacy.html" style="color:var(--p600)">プライバシーポリシー</a></p>
       <button type="button" id="gBtn" class="gbtn"><svg width="18" height="18" viewBox="0 0 48 48" aria-hidden="true"><path fill="#FFC107" d="M43.6 20.5H42V20H24v8h11.3C33.7 32.7 29.2 36 24 36c-6.6 0-12-5.4-12-12s5.4-12 12-12c3.1 0 5.8 1.2 7.9 3.1l5.7-5.7C34 6.1 29.3 4 24 4 12.9 4 4 12.9 4 24s8.9 20 20 20 20-8.9 20-20c0-1.3-.1-2.4-.4-3.5z"/><path fill="#FF3D00" d="M6.3 14.7l6.6 4.8C14.7 15.1 19 12 24 12c3.1 0 5.8 1.2 7.9 3.1l5.7-5.7C34 6.1 29.3 4 24 4 16.3 4 9.7 8.3 6.3 14.7z"/><path fill="#4CAF50" d="M24 44c5.2 0 9.9-2 13.4-5.2l-6.2-5.2C29.2 35.1 26.7 36 24 36c-5.2 0-9.6-3.3-11.3-7.9l-6.5 5C9.5 39.6 16.2 44 24 44z"/><path fill="#1976D2" d="M43.6 20.5H42V20H24v8h11.3c-.8 2.2-2.2 4.2-4.1 5.6l6.2 5.2C37 39.2 44 34 44 24c0-1.3-.1-2.4-.4-3.5z"/></svg>Googleでログインしてはじめる</button>
       <p class="kerr" id="gWarn"></p>
       <button type="button" class="sub" id="exOpenKey">いつもの記録シートにつなぐ</button>
-      <p class="or">接続リンクをお持ちの方は、下に貼り付けてください。</p>
     </div>
-    <p id="linkHint">最初の1回だけ、発行ページで作った接続リンクを貼り付けてください。</p>
     <input id="keyIn" type="text" inputmode="text" autocapitalize="off" autocorrect="off" spellcheck="false" aria-label="接続リンクまたは合言葉">
     <button type="submit">はじめる</button>
     <p class="kerr" id="keyErr"></p>
-    <p><a href="./?demo" style="color:var(--p600);font-weight:700">見本データで試す ›</a>　<a href="../start/#setup" style="color:var(--p600);font-weight:700">はじめかた ›</a>　<a href="../start/features.html" style="color:var(--p600);font-weight:700">使い方 ›</a></p>
+    <p><a href="./?demo" style="color:var(--p600);font-weight:700">見本データで試す ›</a></p>
   </form>
 </div>
 <div class="keyp" id="musePanel" hidden>
   <div class="keyc gemc">
     <h2>Muse用の指示文</h2>
-    <p>あなたの記録シートのURLとIDを入れた指示文です。Museに送ると、Museが記録シートの「Muse基本指示」「運用仕様」「設定」のタブを読んで、話しかけるだけで記録シートに書き込むようになります。</p>
-    <ol>
-      <li>下の「コピー」を押す</li>
-      <li>Museを開き、左上の「≡」→ 下の鉛筆ボタンで新しいサイドチャットを作り、貼り付けて送る</li>
-      <li>Museが「読み取り・書き込みができる」と答えたら、ふだんどおり話しかける</li>
-    </ol>
     <textarea id="museText" readonly aria-label="Muse用の指示文"></textarea>
     <button type="button" id="museCopy">コピー</button>
     <button type="button" class="sub" id="museClose">閉じる</button>
@@ -444,10 +435,8 @@ body::before{top:var(--top,0px)}
 <div class="keyp" id="mngPanel" hidden>
   <div class="keyc gemc mngc">
     <h2>記録シート</h2>
-    <p>記録は1年に1つのファイルに分けて残します。今年のファイルはURLが変わらないので、Museの指示文は毎年送り直さなくて大丈夫です。</p>
     <a class="open" id="mngOpen" target="_blank" rel="noopener">今年の記録シートを開く</a>
     <h3>見る年</h3>
-    <p>アプリがふだん読むのは今年のファイルだけです。前の年は、選んだときだけ読み込みます。</p>
     <div class="yrs" id="mngYears"></div>
     <p id="exInfo" hidden></p>
     <div id="mngWrite">
@@ -455,7 +444,6 @@ body::before{top:var(--top,0px)}
     <p id="rollText"></p>
     <button type="button" id="rollBtn" hidden></button>
     <h3>記録のリセット</h3>
-    <p>今年の記録シートの記録を消して、まっさらにします。消す前に、シートを丸ごとコピーした「バックアップ」をドライブに残します。目標（設定）と前の年のファイルはそのまま残り、シートのURLも変わりません。</p>
     <label class="ck"><input type="checkbox" id="rsRecipe">レシピも消す</label>
     <button type="button" class="sub" id="rsBtn">リセットする…</button>
     <div id="rsBox" hidden>
@@ -475,14 +463,12 @@ body::before{top:var(--top,0px)}
     <h2>いつもの記録シートにつなぐ</h2>
     <p id="exNow"></p>
     <p><a id="exOpen" target="_blank" rel="noopener" hidden>接続中の記録シートを開く</a></p>
-    <p>いつも使っている記録シートのURL（またはID）を貼り付けます。アプリはタブ名と見出しだけを読んで確かめます。つないだ後、アプリが書き込むのはトレーニングの追加だけで、ほかの記録は今までどおりMuseで保存します。</p>
     <input id="exUrl" type="url" inputmode="url" autocapitalize="off" autocorrect="off" spellcheck="false" placeholder="https://docs.google.com/spreadsheets/d/…" aria-label="いつもの記録シートのURLまたはID">
     <input id="exYear" type="text" inputmode="numeric" maxlength="4" autocomplete="off" placeholder="年（シート名に年がないときだけ）" aria-label="対象の年">
     <button type="button" id="exGo">確かめてつなぐ</button>
     <p class="kerr" id="exErr"></p>
     <div id="exPickBox" hidden>
     <h3 style="font-size:14px;margin-top:16px">読めないとき</h3>
-    <p>Googleの選択画面で、このシートだけをアプリに許可します。この戻り方は、まだ実際には確かめていません（Google側の設定も確認中）。合わないときはつなぎません。</p>
     <button type="button" class="sub" id="exPick">Googleでこのシートだけを許可する</button>
     </div>
     <h3 style="font-size:14px;margin-top:16px">Museの保存先</h3>
@@ -490,7 +476,6 @@ body::before{top:var(--top,0px)}
     <button type="button" class="sub" id="exMuseBtn" hidden>Muse用の指示文を開く</button>
     <div id="exCreateBox" hidden>
     <h3 style="font-size:14px;margin-top:16px">いつものシートがないとき</h3>
-    <p>このアプリが作る記録シートを使います（前に作っていれば、それを使います）。押したときだけ、ドライブを探して、なければ作ります。</p>
     <button type="button" class="sub" id="exCreate">このアプリの記録シートを使う</button>
     </div>
     <button type="button" class="sub" id="exCancel" hidden>確かめ中の選択をやめる</button>
@@ -501,8 +486,6 @@ body::before{top:var(--top,0px)}
   <div class="keyc gemc">
     <h2>設定</h2>
     <h3 style="font-size:14px;margin-top:16px">「Muse」ボタンで開くチャット</h3>
-    <p>いつも使う Muse のチャットのリンクを貼り付けると、「Muse」ボタンでそのチャットが開きます。空欄なら Muse アプリが開きます。</p>
-    <p>リンクは、ブラウザで Muse のチャットを開いたときのアドレス（https://muse.ai/ で始まるもの）です。</p>
     <input id="setMuse" type="url" inputmode="url" autocapitalize="off" autocorrect="off" spellcheck="false" placeholder="https://muse.ai/chat/…" aria-label="Museのチャットのリンク">
     <button type="button" id="setSave">保存</button>
     <button type="button" class="sub" id="setClose">閉じる</button>
@@ -1545,10 +1528,10 @@ function paintEx(){
   const now=document.getElementById('exNow'),op=document.getElementById('exOpen');
   now.textContent=gExBroken?'この端末の接続情報を読めません。いつもの記録シートのURLを入れ直してください（それまで記録は読み込まず、シートも作りません）。'
     :gExIntent?'確かめ中のシートがあります。確かめが終わるまで、記録の読み込み・記録文・Muse用の指示文は止めています（別のシートは読まず、作りません）。'+(gExBoot.bind?'前の接続は「'+gExBoot.bind.title+'」です。':'')
-    :gExBind?'接続中：「'+gExBind.title+'」（'+gExBind.year+'年）。アプリが書き込むのはトレーニングの追加だけです。'
+    :gExBind?'接続中：「'+gExBind.title+'」（'+gExBind.year+'年）。'
     :gSheet?'今は、このアプリが作った記録シートを使っています。':'記録シートがまだ選ばれていません。';
   op.hidden=!gExBind;if(gExBind)op.href='https://docs.google.com/spreadsheets/d/'+gExBind.id+'/edit';
-  document.getElementById('exMuse').textContent=gExBind?'Museのチャットが、この記録シートを保存先にしているとは限りません。下の指示文をMuseに送り、Museが保存先としてこのシートを確かめてから、食事・体重などを記録してください。トレーニングはこのアプリの「トレーニング終了」で保存します。':'つないだ後に、Museの保存先の確かめ方を表示します。';
+  document.getElementById('exMuse').textContent='';
   document.getElementById('exMuseBtn').hidden=!gExBind;
   document.getElementById('exPickBox').hidden=!gExIntent;
   document.getElementById('exCancel').hidden=!gExCanCancel();
@@ -1605,16 +1588,16 @@ function mngMsg(ok,err){document.getElementById('mngOk').textContent=ok||'';docu
 function paintMng(){
   const ty=gThisYear(),yrs=gExBind?[gExBind.year]:gExLock()?[]:[...new Set([ty].concat(Object.keys(gYears).map(Number),Object.keys(gOld).map(Number)))].filter(y=>y&&y<=ty).sort((a,b)=>b-a);
   const exi=document.getElementById('exInfo');exi.hidden=!gExLock();document.getElementById('mngWrite').hidden=gExLock();
-  if(gExLock())exi.textContent=(gExBind?'接続中：「'+gExBind.title+'」（'+gExBind.year+'年・既存の記録シート）。':'いつもの記録シートを確かめている途中です。')+'アプリが書き込むのはトレーニングの追加だけで、ほかの記録の保存はMuseで行います。年の切り替えとリセットは、既存のシートでは使えません。';
+  if(gExLock())exi.textContent=gExBind?'接続中：「'+gExBind.title+'」（'+gExBind.year+'年・既存の記録シート）。':'いつもの記録シートを確かめている途中です。';
   document.getElementById('mngOpen').href=gSheetUrl();
   document.getElementById('mngYears').innerHTML=yrs.map(y=>`<button type="button" data-year="${y}" class="${y===S.year?'on':''}">${y}年${y===ty?'（今年）':''}</button>`).join('');
   const old=Object.keys(gOld).map(Number).sort((a,b)=>a-b),rb=document.getElementById('rollBtn');
   if(old.length){
     const y=old[0];
-    document.getElementById('rollText').textContent=y+'年の記録が'+gOld[y]+'件、今年のファイルに残っています。「'+G_TITLE+'（'+y+'年）」に移すと、今年のファイルが軽くなります。移した記録は、上の「見る年」からいつでも見られます。';
+    document.getElementById('rollText').textContent=y+'年の記録が'+gOld[y]+'件、今年のファイルに残っています。';
     rb.textContent=y+'年の記録を移す';rb.dataset.y=y;rb.hidden=false;rb.disabled=mngBusy;
   }else{
-    document.getElementById('rollText').textContent='年が明けたら、ここで前の年の記録を年ごとのファイルに移せます。今年のファイルに前の年の記録はありません。';
+    document.getElementById('rollText').textContent='';
     rb.hidden=true;
   }
   document.getElementById('mngBk').innerHTML=gBackups.length?'リセット前のバックアップ：'+gBackups.map(f=>`<br><a href="https://docs.google.com/spreadsheets/d/${esc(f.id)}/edit" target="_blank" rel="noopener">${esc(f.name)}</a>`).join(''):'';
@@ -2606,9 +2589,7 @@ function paintRM(){
   document.querySelectorAll('#v-rm [data-rmstep]').forEach(b=>b.classList.toggle('on',+b.dataset.rmstep===rmStep));
   $('rmOut').textContent=rm==null?'—':rmKg(rm);
   const filled=rmText($('rmW').value)!==''||rmText($('rmR').value)!=='';
-  $('rmNote').textContent=rm==null
-    ?(filled?'重量（kg）と回数（1〜30回の整数）を入れてください':'重量と回数を入れると、推定1RMと表が出ます')
-    :'Epley式で計算した目安です（1回ならその重量）。表の重量は'+rmStep+'kg刻みに丸めています';
+  $('rmNote').textContent=rm==null&&filled?'重量（kg）と回数（1〜30回の整数）を入れてください':''; // 入力の誤りだけ知らせる（使い方の説明は出さない）
   if(rm==null){
     const none='<tbody><tr><td class="empty" colspan="3">—</td></tr></tbody>';
     $('rmPct').innerHTML=none;$('rmReps').innerHTML=none;return;
@@ -2756,5 +2737,6 @@ document.addEventListener('keydown',function(e){
 <script src="./training-prev-copy.js" defer></script>
 <script src="./training-log-viewer.js" defer></script>
 <script src="./training-date-sync.js" defer></script>
+<script src="./training-guide-hide.js" defer></script>
 </body>
 </html>
