@@ -7,12 +7,13 @@
 //   裏で最新を取りに行って更新する。他のキャッシュは参照しない。
 //   ok かつリダイレクトでない応答だけを保存する。外部URL・GET以外は扱わない（ブラウザに任せる）。
 // - 画面の自動再読み込みはしない（入力中の下書きを守る）。
-const CACHE = 'physicalnote-app-v46-compact-day-20261202';
+const CACHE = 'physicalnote-app-v47-logview-wip';
 const OLD_CACHES = ['physicalnote-app-v16-prevcopy-20261129', 'physicalnote-app-v15-rm2-20261110'];
 const PRECACHE = [
   './',
   'index.html',
   'training-prev-copy.js',
+  'training-log-viewer.js',
   '../icon-180.png',
   '../training-entry/module/training-entry-C54xiVcN.js',
   '../training-entry/module/training-entry-nfpa-enb.css',

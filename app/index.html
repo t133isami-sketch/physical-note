@@ -340,6 +340,15 @@ body::before{top:var(--top,0px)}
 /* 試作（プレビュー）画面：自重×時間制では「体重の扱い」を選ぶ欄が出ないので、「選びます」という注記を実態に合わせる（CSSだけ。入力モジュール本体は触らない） */
 #trainingEntryRoot :has(input[name^="mode-"][value="time"]:checked) .info[aria-label="自重の参照体重"] .hint{display:none}
 #trainingEntryRoot :has(input[name^="mode-"][value="time"]:checked) .info[aria-label="自重の参照体重"]::after{content:"時間制では体重の扱いと加重・補助は選べません（この試作では記録文に体重情報は入りません）。";display:block;margin-top:.25rem;font-size:.85rem;color:var(--text-2,#56565b)}
+/* 入力画面から開く記録ビューア（読み取り専用。入力モジュールのダイアログとは別のダイアログを重ねる） */
+#pnLogViewer{margin:auto;border:0;border-radius:18px;padding:0;width:min(calc(100vw - 24px),560px);max-height:90vh;background:var(--bg);color:var(--ink);box-shadow:0 12px 40px rgba(42,34,56,.35)}
+#pnLogViewer::backdrop{background:rgba(42,34,56,.45)}
+#pnLogViewer .lv-head{position:sticky;top:0;z-index:1;display:flex;align-items:center;justify-content:space-between;gap:8px;padding:12px 14px;background:var(--card);border-bottom:1px solid var(--line)}
+#pnLogViewer .lv-head h2{margin:0;font-size:16px}
+#pnLogViewer .lv-close{background:var(--p600,#6a4c9c);color:#fff;border:0;border-radius:999px;padding:7px 16px;font-size:14px;font-weight:700;cursor:pointer}
+#pnLogViewer .lv-body{padding:8px 14px 18px;overflow:auto;max-height:calc(90vh - 56px)}
+#pnLogViewer .lv-note{font-size:13px;color:var(--sub);margin:8px 0}
+.pn-log-open{display:inline-block;margin:6px 0 2px;background:#fff;border:1px solid #d9d0ea;color:#6a4c9c;border-radius:999px;padding:7px 16px;font-size:14px;font-weight:700;cursor:pointer}
 </style>
 <link rel="stylesheet" href="../training-entry/module/training-entry-nfpa-enb.css">
 </head>
@@ -2074,6 +2083,24 @@ function trListHtml(d,byDate){
   });
   return h;
 }
+// 入力画面の「記録を見る」用（読み取り専用）：この年の全月を既存の読み込み（fetchMonth）で集め、日付の新しい順のHTMLにする。書き込みはしない
+window.pnTrainingLog=async function(){
+  const ty=+S.today.slice(0,4),last=S.year===ty?ymOf(S.today):S.year+'-12',recs=[];
+  const yms=[];for(let ym=S.year+'-01';ym<=last;ym=addMonth(ym,1))yms.push(ym);
+  const ds=await Promise.all(yms.map(async ym=>S.cache[ym]&&S.at[ym]?S.cache[ym]:((await fetchMonth(ym))||S.cache[ym])));
+  let failed=0;ds.forEach(d=>{if(!d){failed++;return;}(d.training||[]).forEach(t=>recs.push(t));});
+  recs.sort((a,b)=>a.date<b.date?1:a.date>b.date?-1:String(b.start||'').localeCompare(String(a.start||'')));
+  const h=recs.map(t=>{
+    const isOff=t.kind==='オフ',m=trMins(t),ex=t.detail?trParse(t.detail):null,parts=trParts(t.part);
+    const meta=[t.start?esc(t.start)+'〜':'',m!=null?esc(trDur(m)):'',t.sets!=null?esc(t.sets)+' sets':''].filter(Boolean).join(' ・ ');
+    return '<div class="trday2"><div class="trhead"><b>'+esc(t.date.slice(0,4))+'年'+esc(dayLabel(t.date))+'</b><span class="tag '+(isOff?'':'p')+'">'+esc(isOff?'オフ':(t.kind||'トレーニング'))+'</span></div>'
+      +(!isOff&&parts.length?'<div class="trheadparts" style="margin-top:4px">'+parts.map(x=>'<span class="trchip">'+esc(x)+'</span>').join('')+'</div>':'')
+      +(meta?'<p class="trmeta num">'+meta+'</p>':'')
+      +(ex?ex.map(e=>'<div class="trex"><p class="trexname">'+esc(e.name)+'</p><ul class="trsets num">'+e.sets.map((x,i)=>'<li><span>'+esc(trCompactSet(e,x,i))+'</span></li>').join('')+'</ul></div>').join('')
+        :(t.detail?'<p class="trdetail">'+esc(t.detail)+'</p>':''))
+      +(t.memo?'<p class="trmemo">'+esc(t.memo)+'</p>':'')+'</div>';}).join('');
+  return {html:h,count:recs.length,failed:failed,year:S.year};
+};
 // セット内訳の断片から数値を取り出す（w=実効重量kg・r=回数・sec=時間制の秒数。取れないものは null）
 function trSetNums(ex,x,dayW){
   const v=l=>{const m=String(x).match(new RegExp('(?:^|／)'+l+' ([^／]+)'));return m&&m[1]!=='—'?m[1]:'';};
@@ -2679,7 +2706,7 @@ document.addEventListener('visibilitychange',()=>{if(document.visibilityState===
 document.addEventListener('keydown',function(e){
   if(e.key==='Tab')window.pnLastTabAt=Date.now(); // 追加スクリプトの「セット追加直後の自動フォーカス止め」が、キーボードのTab移動を止めないための印
   if(e.key!=='Tab'||e.defaultPrevented||e.altKey||e.ctrlKey||e.metaKey)return;
-  var d=document.querySelector('#trainingEntryRoot dialog[open]');
+  var d=document.querySelector('#pnLogViewer[open]')||document.querySelector('#trainingEntryRoot dialog[open]');
   if(!d||!d.matches(':modal'))return;
   var seen={},f=[].filter.call(d.querySelectorAll('a[href],button,input,select,textarea,summary,[tabindex]'),function(el){
     if(el.disabled||el.tabIndex<0||el.type==='hidden'||el.closest('[inert]')||!el.getClientRects().length||getComputedStyle(el).visibility==='hidden')return false;
@@ -2696,5 +2723,6 @@ document.addEventListener('keydown',function(e){
 </script>
 <script type="module" src="../training-entry/module/training-entry-C54xiVcN.js"></script>
 <script src="./training-prev-copy.js" defer></script>
+<script src="./training-log-viewer.js" defer></script>
 </body>
 </html>
