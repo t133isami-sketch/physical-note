@@ -2543,6 +2543,7 @@ function paintRM(){
 }
 $('rmW').addEventListener('input',paintRM);
 $('rmR').addEventListener('input',paintRM);
+['rmW','rmR'].forEach(id=>$(id).addEventListener('focus',e=>{const t=e.target;setTimeout(()=>{try{t.select();}catch(_){}} ,0);}));
 $('v-rm').addEventListener('click',e=>{const b=e.target.closest('button[data-rmstep]');if(!b)return;rmStep=+b.dataset.rmstep;paintRM();});
 // ---------- RM計算表（ここまで） ----------
 
