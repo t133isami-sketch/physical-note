@@ -14,6 +14,7 @@ const PRECACHE = [
   'index.html',
   'training-prev-copy.js',
   'training-log-viewer.js',
+  'training-date-sync.js',
   '../icon-180.png',
   '../training-entry/module/training-entry-C54xiVcN.js',
   '../training-entry/module/training-entry-nfpa-enb.css',
