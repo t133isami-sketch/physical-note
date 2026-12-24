@@ -82,7 +82,7 @@ async function recWriteLocked(o,ds,sp){
     if(hits.length){ // 前に送ったものが届いていた：同じ内容なら保存済み、違えば何もしない
       const old=recVals(s.rows[hits[0]],o.tab);
       if(hits.length===1&&recSameRow(old,after,sp,true)&&s.evs.includes('EV-'+o.id)){pendDrop('EV-'+o.id);return recSaved(o);}
-      return {kind:'conflict',message:'同じ記録IDの別の内容がシートにあります。シートを確かめてください（送り直しません）'};
+      return {kind:'conflict',message:'同じ記録IDの別の内容がシートにあります。シートを確かめてください（送り直しません）',idHit:true};
     }
     const last=s.rows[s.rows.length-1];
     if(s.rows.length>1&&!gStrOf(last[0]))return ng('「'+o.tab+'」の最後の行に記録IDがないため、保存していません。シートの一番下の行を確かめてください');
@@ -233,6 +233,7 @@ document.addEventListener('click',async e=>{
   if(r.kind==='none'&&p){
     if(p.form&&p.op==='追加'){if(confirm(r.message+'。入力した内容を開いて、もう一度保存しますか？'))openEntry(p.form.type,{form:p.form,pend:p});
       else if(confirm('この入力を消しますか？\n'+p.label+'\n（キャンセルすると、残しておきます）')){pendDrop(p.ev);paintPend();}}
+    else if(p.op==='変更'&&draftLoad('edit:'+p.id)&&confirm(r.message+'。直した内容を開いて、もう一度保存しますか？')){const d=draftLoad('edit:'+p.id);pendDrop(p.ev);paintPend();openEntry(d.type,{resume:d,again:true});}
     else if(confirm(r.message+'。この知らせを消しますか？（もう一度行うときは、記録を開いて操作してください）')){pendDrop(p.ev);paintPend();}
   }else if(r.kind==='conflict'){if(confirm(r.message+'。この知らせを消しますか？')){pendDrop(p.ev);paintPend();}}
   else if(p&&p.sid!==(gDest()||{}).id){if(confirm(r.message+'。この知らせを消しますか？')){pendDrop(p.ev);paintPend();}}

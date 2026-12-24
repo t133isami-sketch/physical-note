@@ -35,8 +35,8 @@ function draftSent(id){try{['meal','weight','form'].forEach(s=>{const d=JSON.par
 // 訂正が届いていたと分かったら、同じ内容の直しかけを消す
 function draftSettled(p){
   const d=p.op==='変更'&&draftLoad('edit:'+p.id),a=p.after||[];if(!d)return;
-  const num=(x,y)=>{const n=enNum(x);return n==null?y===''||y==null:n===Number(y);};
-  if(d.type==='meal'?d.v.content.trim()===a[4]&&d.v.kind===a[3]&&NUT.every(([k],i)=>num(d.v[k],a[5+i])):num(d.v.kg,a[3])&&d.v.note.trim()===a[4])draftDrop({slot:'edit:'+p.id,id:p.id});
+  const num=(x,y)=>{const n=enNum(x);return n==null?y===''||y==null:n===Number(y);},v=d.v,o=d.edit||{},day=v.date===o.date||v.date===gKey(a[1]);
+  if(day&&(d.type==='meal'?(v.time===(o.time||'')||v.time===a[2])&&v.kind===a[3]&&v.content.trim()===a[4]&&NUT.every(([k],i)=>num(v[k],a[5+i]))&&(!v.status||v.status===a[10]):num(v.kg,a[3])&&v.note.trim()===a[4]))draftDrop({slot:'edit:'+p.id,id:p.id});
 }
 // 端末にある下書きの置き場の名前。3日を過ぎたものは消す
 function draftSlots(){
@@ -64,6 +64,7 @@ function openEntry(type,o){
   enToday();
   const day=S.date>S.today?S.today:S.date;
   let d=o.resume||(!o.item&&!o.form?draftLoad(type):null);
+  if(o.item&&!DEMO&&pendAll().some(p=>p.id===o.item.id&&p.op==='変更')){toast('前の訂正が保存できたか未確認です。先に「確かめる」を押してください',null,null,6000);return;}
   // 訂正の途中で画面が閉じていたら、続きから直すかを聞く
   if(o.item&&!o.resume){d=draftLoad('edit:'+o.item.id);if(d&&!confirm('直しかけの内容があります。続きから直しますか？\n（キャンセルすると、直しかけの内容を消します）')){draftDrop(d);d=null;}}
   // 別の日・別の朝夜の書きかけは、黙って混ぜない
@@ -83,7 +84,7 @@ function openEntry(type,o){
   en.tab='recent';en.q='';en.snap=use&&use.snap||JSON.stringify(en.v);
   if(o.resume)draftSave(); // 「戻ったら開く」の印は、1回で外す
   need(addMonth(ymOf(S.date),-1),true);
-  paintEntry(o.resume?(gCached()?'ログインを更新しました。もう一度「保存する」を押してください':'ログインを更新できませんでした。入力した内容は残っています'):d?(o.item?'直しかけの内容です':'入力の途中から再開しました'):'');
+  paintEntry(o.again?'もう一度「保存する」を押してください':o.resume?(gCached()?'ログインを更新しました。もう一度「保存する」を押してください':'ログインを更新できませんでした。入力した内容は残っています'):d?(o.item?'直しかけの内容です':'入力の途中から再開しました'):'');
   const dl=enDlg();if(!dl.open)dl.showModal();
   dl.querySelector('.en-body').scrollTop=0;
   const f=type==='weight'?$('enKg'):null;if(f&&!en.edit)f.focus();else $('enTitle').focus();
@@ -119,7 +120,17 @@ function mealChoices(){
   return a.map(({n,item})=>({key:'M:'+item.id,name:item.content,sub:en.tab==='often'?n+'回':dayLabel(item.date),kcal:item.kcal,p:item.p,f:item.f,c:item.c,status:item.status==='確定'?'確定':item.status==='未確認'?'未確認':'推定',basis:'過去の記録 '+item.date+'（'+item.id+'）'}));
 }
 // 品や量を変えて、内容と栄養へ反映する。1つでも栄養が不明なら合計は空欄（一部だけの小計を合計にしない）
-// 手で直した欄は、量の変更なら同じ割合で、品を足したらその分だけ動かす。品を除いたら計算し直す。計算できないときは空欄に戻す（0にしない）
+// 手で直した欄は、直したときの値と品（touched[k]={v, q:{品:量}}）を覚え、毎回そこから計算する：
+// 直した品の量が変われば同じ割合で動かし、あとから足した品はその分を足す。直した品が除かれたら、残りの品の値に戻して知らせる
+const handMark=k=>{const q={};en.picks.forEach(p=>{q[p.key]=p.q;});en.touched[k]={v:en.v[k],q};};
+function handValue(k){
+  const h=en.touched[k],n=enNum(h.v),old=en.picks.filter(p=>p.key in h.q),add=en.picks.filter(p=>!(p.key in h.q));
+  if(old.length<Object.keys(h.q).length)return {gone:true};
+  if(n==null||Number.isNaN(n))return {v:h.v};
+  const all=old.every(p=>p[k]!=null),b=all?old.reduce((a,p)=>a+p[k]*h.q[p.key],0):0;
+  const x=old.every(p=>p.q===h.q[p.key])?n:b>0?n*old.reduce((a,p)=>a+p[k]*p.q,0)/b:old.length===1?n*old[0].q/h.q[old[0].key]:null;
+  return {v:x==null||!add.every(p=>p[k]!=null)?'':String(r1(add.reduce((a,p)=>a+p[k]*p.q,x)))};
+}
 const pickText=p=>p.name+(p.q===1?'':' ×'+p.q);
 const pickSum=k=>en.picks.every(p=>p[k]!=null)?en.picks.reduce((a,p)=>a+p[k]*p.q,0):null;
 // 内容の文の中で、その品にあたる部分 [始まり, 終わり]。品名に「・」が入っていてもよいように、文字列のまま探す
@@ -128,30 +139,26 @@ function pickSpan(s,name,others){
   const cover=[];others.filter(o=>o!==name&&o.includes(name)).forEach(o=>{for(let i=s.indexOf(o);i>=0;i=s.indexOf(o,i+1))cover.push([i,i+o.length]);});
   const cand=[];for(let i=s.indexOf(name);i>=0;i=s.indexOf(name,i+1)){
     if((i&&!/[・、\n]/.test(s[i-1]))||cover.some(([a,b])=>i>=a&&i<b))continue;
-    const j=s.indexOf('・',i+name.length),z=j<0?s.length:j;cand.push([i,z,/^( ×[\d.]+)?$/.test(s.slice(i+name.length,z))]);
+    const j=s.slice(i+name.length).search(/[・、\n]/),z=j<0?s.length:i+name.length+j;cand.push([i,z,/^(（[^）]*）|\([^)]*\))?( ×[\d.]+)?$/.test(s.slice(i+name.length,z))]);
   }
   const exact=cand.filter(x=>x[2]);return exact[0]||(cand.length===1?cand[0]:null);
 }
 function pickChange(fn){
-  const v=en.v,t=en.touched,s0={},q0=new Map(en.picks.map(p=>[p,p.q]));NUT.forEach(([k])=>{s0[k]=pickSum(k);});
+  const v=en.v,t=en.touched,q0=new Map(en.picks.map(p=>[p,p.q]));NUT.forEach(([k])=>{if(t[k]&&!t[k].q)handMark(k);});
   fn();
-  const now=new Set(en.picks),added=en.picks.filter(p=>!q0.has(p)),gone=[...q0.keys()].filter(p=>!now.has(p)),qty=en.picks.filter(p=>q0.has(p)&&q0.get(p)!==p.q);const names=[...new Set([...q0.keys(),...en.picks])].map(p=>p.name);let lost=false;
+  const now=new Set(en.picks),added=en.picks.filter(p=>!q0.has(p)),gone=[...q0.keys()].filter(p=>!now.has(p)),qty=en.picks.filter(p=>q0.has(p)&&q0.get(p)!==p.q);const names=[...new Set([...q0.keys(),...en.picks])].map(p=>p.name);let lost=false,back=false;
   if(!t.content)v.content=en.picks.map(pickText).join('・');
   else{
-    qty.forEach(p=>{const x=pickSpan(v.content,p.name,names);if(!x){lost=true;return;}v.content=v.content.slice(0,x[0])+v.content.slice(x[0],x[1]).replace(/ ×[\d.]+$/,'')+(p.q===1?'':' ×'+p.q)+v.content.slice(x[1]);});
-    gone.forEach(p=>{const x=pickSpan(v.content,p.name,names);if(!x){lost=true;return;}v.content=(v.content.slice(0,x[0])+v.content.slice(x[1]+1)).replace(/・$/,'');});
+    qty.forEach(p=>{const x=pickSpan(v.content,p.name,names);if(!x||!x[2]){lost=true;return;}v.content=v.content.slice(0,x[0])+v.content.slice(x[0],x[1]).replace(/ ×[\d.]+$/,'')+(p.q===1?'':' ×'+p.q)+v.content.slice(x[1]);});
+    gone.forEach(p=>{const x=pickSpan(v.content,p.name,names);if(!x||!x[2]){lost=true;return;}v.content=(v.content.slice(0,x[0])+v.content.slice(x[1]+1)).replace(/[・、\n]$/,'');});
     added.forEach(p=>{v.content+=(v.content?'・':'')+pickText(p);});
   }
-  NUT.forEach(([k])=>{const s=pickSum(k),hand=enNum(v[k]);
-    if(!t[k]){v[k]=en.picks.length&&s!=null?String(r1(s)):'';return;}
-    let n=hand==null||Number.isNaN(hand)||!en.picks.length?null:hand;
-    if(n!=null&&qty.length)n=s!=null&&s0[k]>0?n*s/s0[k]:en.picks.length===1?n*qty[0].q/q0.get(qty[0]):qty.every(p=>p[k]!=null)?n+qty.reduce((a,p)=>a+p[k]*(p.q-q0.get(p)),0):null;
-    if(n!=null)n=added.every(p=>p[k]!=null)?added.reduce((a,p)=>a+p[k]*p.q,n):null;
-    if(gone.length){n=en.picks.length?s:null;delete t[k];} // 品を除いたら、残った品から計算し直す（除いた品への手直しを残さない）
-    v[k]=n==null||n<0?'':String(r1(n));if(v[k]==='')delete t[k];});
+  NUT.forEach(([k])=>{
+    if(t[k]){const h=handValue(k);if(!h.gone){v[k]=h.v;return;}delete t[k];if(en.picks.length)back=true;}
+    const s=pickSum(k);v[k]=en.picks.length&&s!=null?String(r1(s)):'';});
   if(!en.picks.length&&!v.content.trim())delete t.content;
   if(!t.status)v.status=!en.picks.length?'':en.picks.some(p=>p.status==='未確認')?'未確認':en.picks.every(p=>p.status==='確定')?'確定':'推定';
-  return lost?'食べたものの文も確かめてください':'';
+  return [lost?'食べたものの文も確かめてください':'',back?'手で直した栄養を、残った品の値に戻しました':''].filter(Boolean).join('。');
 }
 function pickAdd(c){
   if(!en.picks.length&&(en.v.content.trim()||NUT.some(([k])=>en.v[k]!==''))){ // 先に手で入れた内容も1品として残す
@@ -247,7 +254,7 @@ async function entrySave(){
   if(!en||$('enSave').disabled)return;
   const c=entryCheck();
   if(c.bad.length){enMsg(c.bad.join('／'),true);return;}
-  const cur=en,v=Object.assign({},cur.v),b=$('enSave');
+  const cur=en,v=Object.assign({},cur.v),had=cur.pend&&pendAll().some(p=>p.ev===cur.pend.ev);
   enBusy(cur,true);enMsg('保存しています…');
   if(!DEMO&&!gCached())draftSave(true); // ログインの更新で画面が移っても、ここへ戻れるように
   let r;
@@ -278,9 +285,14 @@ async function entrySave(){
     return;
   }
   if(r.kind==='unknown'||(r.kind==='conflict'&&r.ev)){ // 控えに移したので、入力画面は閉じる（同じ内容をもう一度送らせない）
-    draftDrop(cur);en=null;enDlg().close();show('day');toast(r.message,null,null,9000);return;
+    if(cur.edit)draftSave();else draftDrop(cur); // 訂正は、届いたと確かめられるまで直した内容を残す
+    en=null;enDlg().close();show('day');toast(r.message,null,null,9000);return;
   }
-  if(cur.pend)pendAdd(cur.pend); // 送れなかったので、控えに戻す
+  if(r.idHit&&!cur.edit&&confirm('この入力は、すでに保存した記録の続きになっています。新しい記録として保存しますか？')){
+    draftDrop(cur);if(cur.pend){pendDrop(cur.pend.ev);cur.pend=null;cur.slot=cur.type;}
+    cur.id=recId(cur.type==='meal'?'食事':'体重',v.date);return entrySave();
+  }
+  if(had)pendAdd(cur.pend); // 送れなかったので、控えに戻す
   draftSave();
   enMsg(r.message,true);paintCheck();
 }
@@ -355,7 +367,7 @@ function entryInit(){
     if(t.id==='enDate')v.date=t.value;else if(t.id==='enTime')v.time=t.value;
     else if(t.id==='enContent'){v.content=t.value;en.touched.content=1;}
     else if(t.id==='enKg')v.kg=t.value;else if(t.id==='enNote')v.note=t.value;
-    else if(t.dataset.nut){v[t.dataset.nut]=t.value;en.touched[t.dataset.nut]=1;}
+    else if(t.dataset.nut){v[t.dataset.nut]=t.value;handMark(t.dataset.nut);}
     else if(t.id==='enQ'){en.q=t.value;paintChoices();return;}
     enMsg('');paintCheck();draftSave();
   });

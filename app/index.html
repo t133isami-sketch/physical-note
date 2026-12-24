@@ -1936,7 +1936,7 @@ function schedulePaint(){if(!paintRaf)paintRaf=requestAnimationFrame(()=>{paintR
 let saveT=0;
 function saveCache(){
   if(!LSM||window.pnLoggedOut)return;clearTimeout(saveT);
-  saveT=setTimeout(()=>{try{const o={};Object.keys(S.raw).filter(ym=>ym.slice(0,4)===S.today.slice(0,4)).forEach(ym=>o[ym]=S.raw[ym]);localStorage.setItem(LSM,JSON.stringify(o));localStorage.removeItem(LS_OLD);}catch(_){}},400);
+  saveT=setTimeout(()=>{if(window.pnLoggedOut)return;try{const o={};Object.keys(S.raw).filter(ym=>ym.slice(0,4)===S.today.slice(0,4)).forEach(ym=>o[ym]=S.raw[ym]);localStorage.setItem(LSM,JSON.stringify(o));localStorage.removeItem(LS_OLD);}catch(_){}},400);
 }
 // 読み込みは同時に2件まで。今見ている月を先に、となりの月は後回し
 const queue=[];let active=0;

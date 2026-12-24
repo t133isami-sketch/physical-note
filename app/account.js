@@ -35,7 +35,10 @@ function logout(){
 const outCh=!DEMO&&typeof BroadcastChannel==='function'?new BroadcastChannel('pn-logout'):null;
 // 時刻だけを残し、止められていたタブも、戻ってきたときに気づけるようにする
 const LS_OUT='pn-logout',outMark=()=>{try{return localStorage.getItem(LS_OUT);}catch(_){return null;}},outAt=outMark();
-const outNow=()=>{if(window.pnLoggedOut)return;clearTimeout(saveT);window.pnLoggedOut=true;try{Object.keys(sessionStorage).filter(k=>/^pn\./.test(k)).forEach(k=>sessionStorage.removeItem(k));}catch(_){}location.replace(location.pathname+'?out');};
+let outDone=false;
+// 端末へ書く直前に見る印。ほかのタブでログアウトしていれば、合図を受け取れていなくても書かない
+Object.defineProperty(window,'pnLoggedOut',{get:()=>outDone||(!DEMO&&!!GCLIENT&&outMark()!==outAt),set:v=>{outDone=!!v;}});
+const outNow=()=>{if(outDone)return;clearTimeout(saveT);window.pnLoggedOut=true;try{Object.keys(sessionStorage).filter(k=>/^pn\./.test(k)).forEach(k=>sessionStorage.removeItem(k));}catch(_){}location.replace(location.pathname+'?out');};
 if(outCh)outCh.onmessage=outNow;
 addEventListener('storage',e=>{if(!DEMO&&GCLIENT&&(e.key===null||e.key===LS_OUT))outNow();});
 ['pageshow','visibilitychange','focus'].forEach(t=>addEventListener(t,()=>{if(!DEMO&&GCLIENT&&outMark()!==outAt)outNow();},true));

@@ -62,7 +62,7 @@ module.exports = L => {
   test('R-10/20 手で直した栄養は、品や量を変えた分だけ動く。フォーカスも残る', async c => {
     const { page } = await app(c, 'bind', { '食事': [meal('ML-1', T, { content: 'A食', kcal: 100, p: 1, f: 1, c: 21 }), meal('ML-2', T, { content: 'B食', kcal: 300, p: 2, f: 2, c: 70 })] }); await page.click('[data-add="meal"]');
     const pk = t => page.locator('#enList button', { hasText: t }).click(), v = () => page.evaluate(() => [en.v.content, en.v.kcal, en.v.p]); await pk('A食'); await page.fill('[data-nut="kcal"]', '110'); await page.fill('#enContent', 'A食（少なめ）');
-    await pk('B食'); assert.deepEqual(await v(), ['A食（少なめ）・B食', '410', '3']); await page.locator('#enPicks [data-d="0.5"]').first().click(); assert.deepEqual(await v(), ['A食（少なめ） ×1.5・B食', '461.3', '3.5']); assert.equal(await page.evaluate(() => document.activeElement.tagName), 'BUTTON');
+    await pk('B食'); assert.deepEqual(await v(), ['A食（少なめ）・B食', '410', '3']); await page.locator('#enPicks [data-d="0.5"]').first().click(); assert.deepEqual(await v(), ['A食（少なめ） ×1.5・B食', '465', '3.5']); assert.equal(await page.evaluate(() => document.activeElement.tagName), 'BUTTON');
     await page.locator('#enPicks [data-d="-0.5"]').first().click(); assert.deepEqual(await v(), ['A食（少なめ）・B食', '410', '3']);
   });
   test('R-11/12 バックアップ復元：重なる体重は戻さない。応答を失っても読んで決める', async c => {
@@ -194,5 +194,36 @@ module.exports = L => {
   });
   test('U-07 ログアウトの合図を受け取れなかったタブも、戻ってきたときに消える', async c => {
     const { page } = await app(c, 'managed', { '体重': [weight('WT-1', T, 61.5)] }); await page.evaluate(() => { localStorage.clear(); localStorage.setItem('pn-logout', '1'); dispatchEvent(new Event('focus')); }); await until(() => page.locator('#gBtn').isVisible()); await wait(700); assert.deepEqual((await lsKeys(page)).filter(k => /^pn\./.test(k)), []); assert.equal(await page.locator('#gBtn').isVisible(), true);
+  });
+
+  // ---------- 4回目の検査（V-xx） ----------
+  test('V-01 誤って足した品を除いても、ほかの品への手直しは残る', async c => {
+    for (const k of [300, '']) { const { page } = await app(c, 'bind', { '食事': [meal('ML-1', T, { content: 'A食', kcal: k }), meal('ML-2', T, { content: 'B食', kcal: 500 })] }); await page.click('[data-add="meal"]'); await pick(page, 'A食'); await page.fill('[data-nut="kcal"]', '200'); await pick(page, 'B食'); assert.equal((await ev(page))[1], '700'); await step(page, '-0.5', 1); assert.equal((await ev(page))[1], '450'); await step(page, '-0.5', 1); assert.deepEqual(await ev(page), ['A食', '200']); await step(page, '0.5'); assert.equal((await ev(page))[1], '300');
+      await pick(page, 'B食'); await page.evaluate(() => draftSave()); await page.reload(); await wait(700); await page.click('[data-add="meal"]'); await step(page, '-0.5', 1); await step(page, '-0.5', 1); assert.equal((await ev(page))[1], '300', '読み直しても手直しを覚えている');
+      await pick(page, 'B食'); for (let i = 0; i < 3; i++) await step(page, '-0.5'); assert.deepEqual(await ev(page), ['B食', '500']); assert.match(await page.locator('#enMsg').innerText(), /残った品の値/); }
+  });
+  test('V-02 訂正が届かなかったら、直した内容を開いて保存し直せる（食事・体重）', async c => {
+    const { g, id, page } = await app(c, 'bind', { '食事': [meal('ML-1', T)], '体重': [weight('WT-1', T, 60)] }); page.on('dialog', d => d.accept());
+    for (const [open, sel, v, tab, i] of [['[data-meal="ML-1"]', '[data-nut="kcal"]', '500', '食事', 5], ['[data-weight="朝"]', '#enKg', '61', '体重', 3]]) { g.failNext(isPost, 'abort'); await page.click(open); await page.fill(sel, v); await page.click('#enSave'); await until(() => page.locator('#pendBar').isVisible()); await page.reload(); await wait(800); await page.click('[data-pcheck]'); await until(() => page.locator('#entryDlg').isVisible()); assert.equal(await page.inputValue(sel), v); await page.click('#enSave'); await saved(page, /訂正を保存/); assert.equal(String(val(g, id, tab)[0][i]), v); assert.equal(await page.locator('#pendBar').isVisible(), false); }
+    assert.deepEqual((await lsKeys(page)).filter(k => /entry/.test(k)), []);
+  });
+  test('V-03 読点・改行で区切った文でも、ほかの食べものを消さない', async c => {
+    const { page } = await app(c, 'bind', { '食事': [meal('ML-1', T, { content: 'ご飯', kcal: 200 })] });
+    for (const [t, up, off] of [['ご飯、味噌汁と焼き鮭', 'ご飯 ×1.5、味噌汁と焼き鮭', '味噌汁と焼き鮭'], ['焼き鮭\nご飯', '焼き鮭\nご飯 ×1.5', '焼き鮭'], ['ご飯と味噌汁', 'ご飯と味噌汁', 'ご飯と味噌汁']]) { await page.click('[data-add="meal"]'); await pick(page, 'ご飯'); await page.fill('#enContent', t); await step(page, '0.5'); assert.equal((await ev(page))[0], up); for (let i = 0; i < 3; i++) await step(page, '-0.5'); assert.equal((await ev(page))[0], off); if (off.includes('ご飯')) assert.match(await page.locator('#enMsg').innerText(), /文も確かめて/); await page.evaluate(() => { draftDrop(en); closeEntry(true); }); }
+  });
+  test('V-04 別のタブで保存済みの下書きは、新しい記録として保存できる', async c => {
+    const { g, id, page, ctx } = await app(c); page.on('dialog', d => d.accept()); await page.click('[data-add="meal"]'); await page.fill('#enContent', 'カレー'); const p2 = await ctx.newPage(); p2.on('dialog', d => d.accept()); await p2.goto(c.base + '/app/'); await wait(700); await p2.click('[data-add="meal"]'); assert.equal(await p2.inputValue('#enContent'), 'カレー');
+    await page.click('#enSave'); await saved(page); await p2.fill('#enContent', 'うどん'); await p2.click('#enSave'); await saved(p2); const r = val(g, id, '食事'); assert.deepEqual(r.map(x => x[4]), ['カレー', 'うどん']); assert.notEqual(r[0][0], r[1][0]); await p2.click('[data-add="meal"]'); assert.equal(await p2.inputValue('#enContent'), '');
+  });
+  test('V-05/06 訂正の控えがあるうちは、先に確かめるよう案内する', async c => {
+    const { g, id, page } = await app(c, 'bind', { '食事': [meal('ML-1', T)] }), q = []; page.on('dialog', d => { q.push(d.message()); d.accept(); }); await page.click('[data-meal="ML-1"]'); await page.fill('[data-nut="kcal"]', '500'); await page.fill('#enTime', '21:15'); await midReload(g, id, page, () => val(g, id, '食事')[0][5] === 500);
+    await page.click('[data-meal="ML-1"]'); assert.equal(await page.locator('#entryDlg').isVisible(), false); await until(async () => /先に「確かめる」/.test(await toast(page))); await page.click('[data-pcheck]'); await until(async () => /保存されていました/.test(await toast(page))); await page.click('[data-meal="ML-1"]'); assert.deepEqual(q, []); assert.equal(await page.inputValue('#enTime'), '21:15');
+  });
+  test('V-07 ほかのタブで消した控えは、保存に失敗しても戻らない', async c => {
+    const { g, page } = await app(c); page.on('dialog', d => d.accept()); g.failNext(isPost, 'abort'); await addWeight(page, 65); await until(() => page.locator('#pendBar').isVisible()); await page.click('[data-pcheck]'); await until(() => page.locator('#entryDlg').isVisible()); await page.evaluate(() => localStorage.removeItem('pn.app.pending.v1')); g.failNext(isPost, 'status', 400); await page.click('#enSave'); await idle(page, 'enSave'); assert.equal(await page.evaluate(() => localStorage.getItem('pn.app.pending.v1')), null); assert.equal(await page.inputValue('#enKg'), '65');
+  });
+  test('V-08 ログアウト後は、合図の前でも端末に書かない。再ログイン後は追い出されない', async c => {
+    const { g, page } = await app(c); await page.click('[data-add="meal"]'); await page.evaluate(() => { localStorage.clear(); localStorage.setItem('pn-logout', '1'); en.v.content = '秘密'; draftSave(); pendAdd({ sid: 'a', ev: 'b', id: 'c' }); saveCache(); }); await wait(600); assert.deepEqual((await lsKeys(page)).filter(k => k !== 'pn-logout' && /^pn\.app\.(entry|pending|months)/.test(k)), []);
+    await page.evaluate(t => { localStorage.setItem('pn.app.gtok', JSON.stringify({ t, exp: Date.now() + 3e6 })); localStorage.setItem('pn.app.sheet', [...'x'].join('')); }, g.token); await page.reload(); await wait(600); const u = page.url(); await page.evaluate(() => { dispatchEvent(new Event('focus')); dispatchEvent(new Event('pageshow')); }); await wait(300); assert.equal(page.url(), u); assert.equal(await page.evaluate(() => window.pnLoggedOut), false);
   });
 };
