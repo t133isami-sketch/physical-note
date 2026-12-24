@@ -116,6 +116,7 @@ async function recSend({o,ds,s,ev,first,before,after,now,verify}){
   const body=JSON.stringify({requests:[first,{appendCells:{sheetId:s.au,rows:[{values:au}],fields:G_FIELDS}}]});
   const pend={sid:ds.id,tab:o.tab,op:o.op,id:o.id,ev,date:o.date,label:o.label||o.tab,after,at:Date.now(),form:o.form||null};
   if(!pendAdd(pend))return ng('この端末に控えを残せないため、送っていません（保存容量かプライベートモードを確かめてください）');
+  if(o.op==='追加'&&o.form)draftSent(o.id);
   gRecTicket={sid:ds.id,body,tab:o.tab,sheet:s.sheet,au:s.au,id:o.id,op:o.op,ev};
   try{await gFetch(gSsBase(ds.id)+':batchUpdate',{method:'POST',body});}
   catch(e){
@@ -145,7 +146,7 @@ async function pendCheck(ev){
   const p=pendAll().find(x=>x.ev===ev),d=gDest();if(!p||!d||p.sid!==d.id)return {kind:'unknown',message:'保存したときの記録シートとつながっていないため、確かめられません'};
   let v;try{const locks=gTrLocks(),f=()=>recVerify(p.sid,p.tab,p.id,p.ev,p.after);v=locks?await locks.request('pn-bridge-save:'+p.sid,{mode:'exclusive'},f):await f();}
   catch(e){return {kind:'unknown',message:'確かめられませんでした（'+(e&&e.message||'通信を確かめてください')+'）'};}
-  if(v==='same'){pendDrop(ev);recRefresh();return {kind:'saved',message:p.label+'は保存されていました'};}
+  if(v==='same'){pendDrop(ev);draftSettled(p);recRefresh();return {kind:'saved',message:p.label+'は保存されていました'};}
   if(v==='later'){pendDrop(ev);recRefresh();return {kind:'saved',message:p.label+'は保存されていました（その後に変わっています）'};}
   if(v==='none')return {kind:'none',message:'シートに届いていませんでした'};
   return {kind:'conflict',message:'シートの内容が、送った内容と違います。その後に変わったか、同時に変わった可能性があります。シートを確かめてください'};
@@ -230,7 +231,8 @@ document.addEventListener('click',async e=>{
   if(r.kind==='saved'){toast(r.message);paintPend();return;}
   b.disabled=false;b.textContent='確かめる';
   if(r.kind==='none'&&p){
-    if(p.form&&p.op==='追加'){if(confirm(r.message+'。入力した内容を開いて、もう一度保存しますか？'))openEntry(p.form.type,{form:p.form,pend:p});}
+    if(p.form&&p.op==='追加'){if(confirm(r.message+'。入力した内容を開いて、もう一度保存しますか？'))openEntry(p.form.type,{form:p.form,pend:p});
+      else if(confirm('この入力を消しますか？\n'+p.label+'\n（キャンセルすると、残しておきます）')){pendDrop(p.ev);paintPend();}}
     else if(confirm(r.message+'。この知らせを消しますか？（もう一度行うときは、記録を開いて操作してください）')){pendDrop(p.ev);paintPend();}
   }else if(r.kind==='conflict'){if(confirm(r.message+'。この知らせを消しますか？')){pendDrop(p.ev);paintPend();}}
   else if(p&&p.sid!==(gDest()||{}).id){if(confirm(r.message+'。この知らせを消しますか？')){pendDrop(p.ev);paintPend();}}

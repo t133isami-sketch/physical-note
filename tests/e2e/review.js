@@ -162,4 +162,37 @@ module.exports = L => {
     const { g, id, page, ctx } = await app(c, 'managed', { '体重': [weight('WT-1', T, 61.5)] }), p2 = await ctx.newPage(); await p2.goto(c.base + '/app/'); await wait(700); await p2.click('[data-add="meal"]'); await p2.fill('#enContent', '別タブの入力');
     g.files.get(id).mine = false; await page.evaluate(() => { refresh(); }); await wait(500); page.on('dialog', d => d.accept()); await page.click('#setLink'); await page.click('#exOpenSet'); await page.click('#exCreate'); await until(() => g.files.size > 1); await wait(1500); assert.equal(await p2.locator('#entryDlg').isVisible(), true); assert.equal(await p2.inputValue('#enContent'), '別タブの入力');
   });
+
+  // ---------- 3回目の検査（U-xx） ----------
+  // 届くが、応答の前に画面を読み直す
+  const midReload = async (g, id, page, done) => { await page.route(/batchUpdate/, async r => { g.apply(g.files.get(id), JSON.parse(r.request().postData()).requests); await wait(3000); await r.abort().catch(() => {}); }); await page.click('#enSave'); await until(done); await page.reload(); await wait(800); await page.unroute(/batchUpdate/); };
+  test('U-01 手で直した品を除いたら、残った品の値になる', async c => {
+    for (const h of ['200', '400']) { const { page } = await app(c, 'bind', { '食事': [meal('ML-1', T, { content: 'A食', kcal: 300 }), meal('ML-2', T, { content: 'B食', kcal: 500 })] }); await page.click('[data-add="meal"]'); await pick(page, 'A食'); await page.fill('[data-nut="kcal"]', h); await pick(page, 'B食'); assert.equal((await ev(page))[1], String(+h + 500)); await step(page, '-0.5'); await step(page, '-0.5'); assert.deepEqual(await ev(page), ['B食', '500']); }
+  });
+  test('U-02 届いていない控えは、本人が選べば消せる', async c => {
+    const { g, id, page } = await app(c); g.failNext(isPost, 'abort'); await addWeight(page, 65); await until(() => page.locator('#pendBar').isVisible()); await addWeight(page, 66); await saved(page);
+    const q = []; let ans = []; page.on('dialog', d => { q.push(d.message()); ans.shift() ? d.accept() : d.dismiss(); }); ans = [false, false]; await page.click('[data-pcheck]'); await until(() => q.length === 2); assert.equal(await page.locator('#pendBar').isVisible(), true, '残すこともできる');
+    ans = [false, true]; await wait(300); await page.click('[data-pcheck]'); await until(async () => !(await page.locator('#pendBar').isVisible())); assert.equal(val(g, id, '体重').length, 1);
+  });
+  test('U-03 控えの入力も自動で開くのは1回だけ。解決した控えは復活しない', async c => {
+    const { g, page } = await app(c), u = page.url(); page.on('dialog', d => d.accept()); g.failNext(isPost, 'abort'); await addWeight(page, 65); await until(() => page.locator('#pendBar').isVisible()); await page.click('[data-pcheck]'); await until(() => page.locator('#entryDlg').isVisible());
+    const cut = async () => { await page.evaluate(() => localStorage.setItem('pn.app.gtok', JSON.stringify({ t: 'x', exp: 1 }))); await page.click('#enSave'); await wait(1000); }, back = async () => { await page.goto(u).catch(() => {}); await page.evaluate(t => localStorage.setItem('pn.app.gtok', JSON.stringify({ t, exp: Date.now() + 3e6 })), g.token); };
+    await cut(); await back(); await until(() => page.locator('#entryDlg').isVisible()); await page.click('#enClose'); await page.reload(); await wait(800); assert.equal(await page.locator('#entryDlg').isVisible(), false); assert.equal(await page.locator('#pendBar').isVisible(), true);
+    await page.click('[data-pcheck]'); await until(() => page.locator('#entryDlg').isVisible()); await cut(); await page.goto(u).catch(() => {}); await page.evaluate(() => { localStorage.removeItem('pn.app.pending.v1'); }); await page.goto(u); await wait(800); await page.reload(); await wait(800); assert.equal(await page.evaluate(() => localStorage.getItem('pn.app.pending.v1')), null);
+  });
+  test('U-04 新規の保存中に読み直しても、届いた内容が次の入力に混ざらない', async c => {
+    const { g, id, page } = await app(c); await page.click('[data-add="meal"]'); await page.fill('#enContent', 'カレー'); await midReload(g, id, page, () => val(g, id, '食事').length); await page.click('[data-pcheck]'); await until(async () => /保存されていました/.test(await toast(page)));
+    await page.click('[data-add="meal"]'); assert.equal(await page.inputValue('#enContent'), ''); await page.fill('#enContent', 'うどん'); await page.click('#enSave'); await saved(page, /保存しました/); assert.deepEqual(val(g, id, '食事').map(r => r[4]), ['カレー', 'うどん']);
+  });
+  test('U-05 名前を含むだけの別の品を、文から消さない', async c => {
+    const { page } = await app(c, 'bind', { '食事': [meal('ML-1', T, { content: '卵', kcal: 80 }), meal('ML-2', T, { content: '卵かけご飯', kcal: 400 })] }); await page.click('[data-add="meal"]'); await page.locator('#enList button', { hasText: /^卵(?!か)/ }).click(); await pick(page, '卵かけご飯'); await page.fill('#enContent', 'ゆで卵・卵かけご飯'); await step(page, '-0.5'); await step(page, '-0.5');
+    assert.deepEqual(await ev(page), ['ゆで卵・卵かけご飯', '400']); assert.match(await page.locator('#enMsg').innerText(), /文も確かめて/);
+  });
+  test('U-06 訂正の保存中に読み直し、届いていたら「直しかけ」と聞かない', async c => {
+    const { g, id, page } = await app(c, 'bind', { '食事': [meal('ML-1', T)] }), q = []; page.on('dialog', d => { q.push(d.message()); d.accept(); }); await page.click('[data-meal="ML-1"]'); await page.fill('[data-nut="kcal"]', '500'); await midReload(g, id, page, () => val(g, id, '食事')[0][5] === 500);
+    await page.click('[data-pcheck]'); await until(async () => /保存されていました/.test(await toast(page))); await page.click('[data-meal="ML-1"]'); assert.deepEqual(q, []); await page.fill('[data-nut="kcal"]', '510'); await page.click('#enSave'); await saved(page, /訂正を保存/); assert.equal(val(g, id, '食事')[0][5], 510);
+  });
+  test('U-07 ログアウトの合図を受け取れなかったタブも、戻ってきたときに消える', async c => {
+    const { page } = await app(c, 'managed', { '体重': [weight('WT-1', T, 61.5)] }); await page.evaluate(() => { localStorage.clear(); localStorage.setItem('pn-logout', '1'); dispatchEvent(new Event('focus')); }); await until(() => page.locator('#gBtn').isVisible()); await wait(700); assert.deepEqual((await lsKeys(page)).filter(k => /^pn\./.test(k)), []); assert.equal(await page.locator('#gBtn').isVisible(), true);
+  });
 };

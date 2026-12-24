@@ -28,14 +28,17 @@ function logout(){
   const wipe=st=>{try{Object.keys(st).filter(k=>/^(pn\.app\.|pn\.anko\.)/.test(k)).forEach(k=>st.removeItem(k));}catch(_){}};
   wipe(localStorage);wipe(sessionStorage);
   try{outCh.postMessage('out');}catch(_){}
-  try{localStorage.setItem('pn.logout',String(Date.now()));localStorage.removeItem('pn.logout');}catch(_){}
+  try{localStorage.setItem(LS_OUT,String(Date.now()));}catch(_){}
   location.replace(location.pathname+'?out');
 }
 // ほかのタブでログアウトしたら、このタブの表示も消す
 const outCh=!DEMO&&typeof BroadcastChannel==='function'?new BroadcastChannel('pn-logout'):null;
+// 時刻だけを残し、止められていたタブも、戻ってきたときに気づけるようにする
+const LS_OUT='pn-logout',outMark=()=>{try{return localStorage.getItem(LS_OUT);}catch(_){return null;}},outAt=outMark();
 const outNow=()=>{if(window.pnLoggedOut)return;clearTimeout(saveT);window.pnLoggedOut=true;try{Object.keys(sessionStorage).filter(k=>/^pn\./.test(k)).forEach(k=>sessionStorage.removeItem(k));}catch(_){}location.replace(location.pathname+'?out');};
 if(outCh)outCh.onmessage=outNow;
-addEventListener('storage',e=>{if(!DEMO&&GCLIENT&&(e.key===null||(e.key==='pn.logout'&&e.newValue)))outNow();});
+addEventListener('storage',e=>{if(!DEMO&&GCLIENT&&(e.key===null||e.key===LS_OUT))outNow();});
+['pageshow','visibilitychange','focus'].forEach(t=>addEventListener(t,()=>{if(!DEMO&&GCLIENT&&outMark()!==outAt)outNow();},true));
 
 // ---------- 書き出し ----------
 // 表計算で開いたときに式として動かないよう、= + - @ で始まる文字列の頭に ' を付ける
