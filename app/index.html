@@ -1503,11 +1503,11 @@ async function gListFiles(){
 }
 const gCopy=(id,name,props)=>gFetch('https://www.googleapis.com/drive/v3/files/'+id+'/copy?fields=id',{method:'POST',body:JSON.stringify({name,appProperties:props})});
 // 指定した行を消す。下の行から消すので、途中で行番号がずれない
-async function gDeleteRows(id,rows){
-  const tabs=Object.keys(rows).filter(t=>rows[t].length);if(!tabs.length)return;
-  const meta=await gFetch('https://sheets.googleapis.com/v4/spreadsheets/'+id+'?fields=sheets.properties(sheetId,title,gridProperties.rowCount)');
+// drop：同じ送信の中で消すタブ（年の移動の印）。印が無くなっていれば送信ごと失敗し、行も消えない
+async function gDeleteRows(id,rows,meta,drop){
+  const tabs=Object.keys(rows).filter(t=>rows[t].length);
   const P={};(meta.sheets||[]).forEach(s=>{P[s.properties.title]=s.properties;});
-  const req=[];
+  const req=drop!=null?[{deleteSheet:{sheetId:drop}}]:[];
   tabs.forEach(t=>{const p=P[t];if(!p)return;
     const idx=[...new Set(rows[t])].sort((a,b)=>b-a);
     // 見出し以外の行をすべて消すことはできないので、そのときは先に空の行を1つ足す
@@ -1517,39 +1517,73 @@ async function gDeleteRows(id,rows){
   });
   if(req.length)await gFetch('https://sheets.googleapis.com/v4/spreadsheets/'+id+':batchUpdate',{method:'POST',body:JSON.stringify({requests:req})});
 }
-// y年の記録を、今年のファイルから年別ファイルへ移す。年別ファイルに入ったのを読み直して確かめた行だけを今年のファイルから消す
+// 年の移動の印。今年のファイルに同じ名前のタブは2つ作れないので、移せるのはいつも1台だけになる。タブ番号＝始めた時刻（秒）
+const G_LOCK='年の移動中',LS_LOCK='pn.app.rolling';
+const gMeta=id=>gFetch('https://sheets.googleapis.com/v4/spreadsheets/'+id+'?fields=sheets.properties(sheetId,title,gridProperties.rowCount)');
+// 別の端末が移しているあいだの印を返す。この端末で止まった印と、10分より前の印は数えない
+function gLockOf(meta){
+  const x=((meta&&meta.sheets)||[]).map(s=>s.properties).find(p=>p.title===G_LOCK);if(!x)return {};
+  let mine='';try{mine=localStorage.getItem(LS_LOCK)||'';}catch(_){}
+  return {id:x.sheetId,busy:String(x.sheetId)!==mine&&Math.abs(Date.now()/1000-x.sheetId)<600};
+}
 async function gRollYear(y){
   if(gExLock())throw new Error('既存の記録シートを使う設定のため、年の切り替えはしません');
-  const main=await gEnsureSheet();
+  const main=await gEnsureSheet(),locks=gTrLocks();
+  if(!locks)throw new Error('このブラウザーでは同時の保存を防げないため、移していません');
+  return locks.request('pn-bridge-save:'+main,{mode:'exclusive'},()=>gRollLocked(y,main)); // 同じ端末の保存・移動とは順番に
+}
+async function gRollLocked(y,main){
+  const busy=()=>Object.assign(new Error('別の端末で移しています。終わるのを待ってください（途中で止まっているときは、10分ほどたってから押してください）'),{diff:true});
+  const meta=await gMeta(main),old=gLockOf(meta);if(old.busy)throw busy();
+  let lock=Math.floor(Date.now()/1000);if(lock===old.id)lock++;
+  try{localStorage.setItem(LS_LOCK,String(lock));}catch(_){}
+  const send=requests=>gFetch(gSsBase(main)+':batchUpdate',{method:'POST',body:JSON.stringify({requests})});
+  let held=true;
+  try{
+    try{await send((old.id!=null?[{deleteSheet:{sheetId:old.id}}]:[]).concat({addSheet:{properties:{sheetId:lock,title:G_LOCK,hidden:true}}}));}
+    catch(e){if(e&&e.status===400){held=false;throw busy();}throw e;}
+    const n=await gRollMove(y,main,meta,lock,()=>{held=false;});
+    return n;
+  }finally{
+    if(held)await send([{deleteSheet:{sheetId:lock}}]).catch(()=>{});
+  }
+}
+// y年の記録を、今年のファイルから年別ファイルへ移す。年別ファイルに入ったのを読み直して確かめた行だけを今年のファイルから消す
+async function gRollMove(y,main,meta,lock,done){
   await gListFiles();
   let arch=gYears[y];
+  const M0=await gRaw(main);
+  if(!G_REC.some(([t,cols])=>(M0[t]||[]).some(r=>gFilled(r)&&gRowYear(cols,r)===y)))return 0; // ほかの端末が移し終えていた
   if(!arch){
     // 初めての年：今年のファイルを丸ごとコピーして、その年以外の行を消す（設定・レシピはその時点のものが残る）
     arch=(await gCopy(main,G_TITLE+'（'+y+'年）',{pnKind:'year',pnYear:String(y)})).id;
-    const A=await gRaw(arch),del={};
+    const [A,am]=await Promise.all([gRaw(arch),gMeta(arch)]),del={},mark=(am.sheets||[]).map(s=>s.properties).find(p=>p.title===G_LOCK);
     G_REC.forEach(([t,cols])=>{del[t]=[];(A[t]||[]).forEach((r,i)=>{if(gFilled(r)&&gRowYear(cols,r)!==y)del[t].push(i);});});
-    await gDeleteRows(arch,del);
+    await gDeleteRows(arch,del,am,mark&&mark.sheetId);
     gYears[y]=arch;try{localStorage.setItem(LS_YEARS,JSON.stringify(gYears));}catch(_){}
   }else{
-    // あとから書かれたその年の行：年別ファイルの下に書き足す（読んだ値をそのまま書く）
-    const [A,M]=await Promise.all([gRaw(arch),gRaw(main)]);
+    // あとから書かれたその年の行：年別ファイルの下に書き足す（読んだ値をそのまま書く）。年別ファイルの行は消さない
+    const A=await gRaw(arch),M=M0;
     // 同じ記録IDで内容が違う行は、どちらが正しいか決められないので移さない
     let ng=0;G_REC.forEach(([t,cols])=>{if(!G_REC_TABS[t])return;const at=new Map((A[t]||[]).filter(r=>gFilled(r)&&r[0]).map(r=>[String(r[0]),gSig(r)]));
       (M[t]||[]).forEach(r=>{if(gFilled(r)&&gRowYear(cols,r)===y&&at.has(String(r[0]))&&at.get(String(r[0]))!==gSig(r))ng++;});});
     if(ng)throw Object.assign(new Error('同じ記録IDで内容の違う行が'+ng+'件あります。今年のシートと'+y+'年のシートを見比べ、いらない方の行を消してから、もう一度移してください'),{diff:true});
-    // 前回、コピーの直後に止まって残った「その年でない行」を片づける（今年のシートに同じ行があるものだけ）
-    const extra={};G_REC.forEach(([t,cols])=>{const mine=new Set((M[t]||[]).filter(gFilled).map(gSig));extra[t]=[];(A[t]||[]).forEach((r,n)=>{const ry=gFilled(r)&&gRowYear(cols,r);if(ry&&ry!==y&&mine.has(gSig(r)))extra[t].push(n);});});
-    await gDeleteRows(arch,extra);
     for(const [t,cols] of G_REC){
       const have=new Set((A[t]||[]).filter(gFilled).map(gSig));
       const add=(M[t]||[]).filter(r=>gFilled(r)&&gRowYear(cols,r)===y&&!have.has(gSig(r)));
       if(add.length)await gFetch('https://sheets.googleapis.com/v4/spreadsheets/'+arch+'/values/'+encodeURIComponent("'"+t+"'!A1")+':append?valueInputOption=RAW&insertDataOption=INSERT_ROWS',{method:'POST',body:JSON.stringify({values:add})});
     }
   }
-  const [A,M]=await Promise.all([gRaw(arch),gRaw(main)]),del={};let n=0;
-  G_REC.forEach(([t,cols])=>{const have=new Set((A[t]||[]).filter(gFilled).map(gSig));del[t]=[];
-    (M[t]||[]).forEach((r,i)=>{if(gFilled(r)&&gRowYear(cols,r)===y&&have.has(gSig(r))){del[t].push(i);n++;}});});
-  await gDeleteRows(main,del);gBoth.clear();
+  const [A,M]=await Promise.all([gRaw(arch),gRaw(main)]),del={},stay={};let n=0;
+  const name=(t,r)=>G_REC_TABS[t]&&r[0]?String(r[0]):gSig(r);
+  G_REC.forEach(([t,cols])=>{const have=new Set((A[t]||[]).filter(gFilled).map(gSig));del[t]=[];stay[t]=[];
+    (M[t]||[]).forEach((r,i)=>{if(!gFilled(r))return;if(gRowYear(cols,r)===y&&have.has(gSig(r))){del[t].push(i);n++;}else stay[t].push(name(t,r));});});
+  await gDeleteRows(main,del,meta,lock);done();gBoth.clear();
+  // 消したあとに読み直し、残すはずの記録がすべてあるかを確かめる（シートを直接並べ替えていたときなどに気づくため）
+  const C=await gRaw(main).catch(()=>null);
+  if(!C)throw Object.assign(new Error('移したあとの確かめができませんでした。記録シートを開いて、今年の記録が残っているか確かめてください'),{after:true});
+  const lost=[];G_REC.forEach(([t])=>{const have=new Set((C[t]||[]).filter(gFilled).map(r=>name(t,r)));stay[t].forEach(x=>{if(!have.has(x))lost.push(t+' '+x);});});
+  if(lost.length)throw Object.assign(new Error('移したあとに、今年の記録が'+lost.length+'件見つかりません（'+lost.slice(0,5).join('、')+(lost.length>5?' ほか':'')+'）。記録シートを開き、「ファイル」→「変更履歴」から戻してください'),{after:true});
   return n;
 }
 // 今年のファイルの記録を消す。先にファイルを丸ごとコピーしてバックアップを残す
@@ -1767,7 +1801,7 @@ document.getElementById('rollBtn').addEventListener('click',async e=>{
   mngBusy=true;mngMsg(y+'年の記録を移しています…（閉じずにお待ちください）');paintMng();
   try{const n=await gRollYear(y);delete gOld[y];await gListFiles();mngReload();await gRows(gThisYear()).catch(()=>{});
     mngMsg(y+'年の記録を'+n+'件、「'+G_TITLE+'（'+y+'年）」に移しました。');}
-  catch(err){mngReload();gRows(y).catch(()=>{});mngMsg('',err&&err.diff?'移せませんでした。'+err.message:'途中で止まりました（'+(err&&err.message||err)+'）。記録は消えていません。もう一度押すと続きから移します。');}
+  catch(err){mngReload();gRows(y).catch(()=>{});mngMsg('',err&&err.after?err.message:err&&err.diff?'移せませんでした。'+err.message:'途中で止まりました（'+(err&&err.message||err)+'）。記録は消えていません。もう一度押すと続きから移します。');}
   mngBusy=false;paintMng();
 });
 document.getElementById('rsBtn').addEventListener('click',()=>{document.getElementById('rsBox').hidden=false;document.getElementById('rsBtn').hidden=true;document.getElementById('rsIn').focus();});

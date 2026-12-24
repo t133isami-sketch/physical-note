@@ -58,7 +58,8 @@ class FakeGoogle {
       if (k === 'appendCells') { const s = S(a.sheetId); this.trim(s); a.rows.forEach(r => s.rows.push((r.values || []).map(c => this.cellIn(c)))); s.rowCount = Math.max(s.rowCount, s.rows.length); }
       else if (k === 'updateCells') { const s = S(a.range.sheetId), g = a.range; a.rows.forEach((r, i) => { const y = g.startRowIndex + i; while (s.rows.length <= y) s.rows.push([]); r.values.forEach((c, j) => { s.rows[y][g.startColumnIndex + j] = this.cellIn(c); }); for (let j = 0; j < s.rows[y].length; j++) if (s.rows[y][j] === undefined) s.rows[y][j] = null; }); }
       else if (k === 'deleteDimension') { const s = S(a.range.sheetId); s.rows.splice(a.range.startIndex, a.range.endIndex - a.range.startIndex); }
-      else if (k === 'addSheet') { const sheetId = 5000 + work.length; work.push({ sheetId, title: a.properties.title, cols: 26, rowCount: 1000, rows: [] }); rep = { addSheet: { properties: { sheetId, title: a.properties.title } } }; }
+      else if (k === 'addSheet') { if (work.some(s => s.title === a.properties.title || s.sheetId === a.properties.sheetId)) throw 400; const sheetId = a.properties.sheetId != null ? a.properties.sheetId : 5000 + work.length; work.push({ sheetId, title: a.properties.title, cols: 26, rowCount: 1000, rows: [] }); rep = { addSheet: { properties: { sheetId, title: a.properties.title } } }; }
+      else if (k === 'deleteSheet') { S(a.sheetId); work.splice(work.findIndex(s => s.sheetId === a.sheetId), 1); }
       else if (k === 'appendDimension') S(a.sheetId).rowCount += a.length;
       else if (k !== 'repeatCell' && k !== 'copyPaste') throw 400;
       replies.push(rep);

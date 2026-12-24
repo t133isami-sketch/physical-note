@@ -72,7 +72,8 @@ async function recWriteLocked(o,ds,sp){
   const ng=(m,x)=>Object.assign({kind:'failed',message:m},x);
   if(ds.own&&gTabsP)await gTabsP;
   let s;
-  try{s=await recRead(ds.id,o.tab);}catch(e){return ng('シートを読めなかったため、保存していません（'+(e&&e.message||'通信を確かめてください')+'）');}
+  // 訂正は行の位置で書くので、別の端末が年の移動で行を消しているあいだは保存しない
+  try{const [x,m]=await Promise.all([recRead(ds.id,o.tab),ds.own&&o.op!=='追加'?gMeta(ds.id):null]);s=x;if(m&&gLockOf(m).busy)return ng('別の端末で前の年の記録を移しているため、保存していません。終わってからもう一度保存してください');}catch(e){return ng('シートを読めなかったため、保存していません（'+(e&&e.message||'通信を確かめてください')+'）');}
   const bad=recIssue(s,o.tab);if(bad)return ng(bad);
   const hits=[];s.rows.forEach((r,i)=>{if(i&&gStrOf(r[0])===o.id)hits.push(i);});
   const now=jstText(),add=o.op==='追加';

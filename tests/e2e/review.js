@@ -268,7 +268,7 @@ module.exports = L => {
     const { page } = await app(c, 'managed', {}, { g, id }); await page.evaluate(async d => { await gListFiles(); setYear(+d.slice(0, 4)); applyDate(d); await fetchMonth(ymOf(d)); paintAll(); }, PD); await until(() => page.locator('[data-meal="ML-B"]').count()); assert.equal(await page.locator('[data-meal="ML-B"]').count(), 1);
     await page.click('[data-meal="ML-B"]'); assert.equal(await page.locator('#entryDlg').isVisible(), false); await until(async () => /移動が途中/.test(await toast(page)));
     const ref = g.tab(id, '食事').rows[1], keep = ref[5]; ref[5] = g.cell(555); const e = await page.evaluate(y => gRollYear(y).then(() => '', e => e.message), Y - 1); assert.match(e, /内容の違う行が1件/); assert.equal(val(g, id, '食事').length, 1); assert.equal(val(g, old, '食事').length, 1);
-    ref[5] = keep; assert.equal(await page.evaluate(y => gRollYear(y), Y - 1), 1); assert.equal(val(g, id, '食事').length, 0); assert.equal(val(g, old, '食事').length, 1);
+    g.tab(id, '食事').rows[1][5] = keep; assert.equal(await page.evaluate(y => gRollYear(y), Y - 1), 1); assert.equal(val(g, id, '食事').length, 0); assert.equal(val(g, old, '食事').length, 1);
   });
   test('X-03/04 筋トレの控えを消すときは内容も消えると伝える。控えの復帰が、残っている別の入力を消さない', async c => {
     const a = await app(c, 'bind', { 'トレーニング': [train('TR-1', T)] }), q = []; a.page.on('dialog', d => { q.push(d.message()); d.dismiss(); }); a.g.failNext(isPost, 'abort'); await a.page.click('[data-tedit]'); await a.page.fill('#teMemo', 'x'); await a.page.click('#teSave'); await until(() => a.page.locator('#pendBar').isVisible()); await a.page.click('[data-pcheck]'); await until(() => q.length === 2); assert.match(q[1], /直した内容を消しますか/); assert.equal(await a.page.locator('#pendBar').isVisible(), true);
@@ -280,9 +280,9 @@ module.exports = L => {
   // ---------- 7回目の検査（Y-xx） ----------
   test('Y-01 初めての年の移動がコピー直後に止まっても、再実行で終わり、今年の記録を開ける', async c => {
     const PD = (Y - 1) + '-06-10', { g, id, page } = await app(c, 'managed', { '食事': [meal('ML-P', PD), meal('ML-T', T)], 'トレーニング': [train('TR-T', T)] }), roll = () => page.evaluate(y => gRollYear(y).then(n => n, e => 'NG ' + e.message), Y - 1);
-    g.failNext((m, u) => m === 'POST' && /:batchUpdate/.test(u), 'abort'); assert.match(String(await roll()), /^NG/); const old = [...g.files.keys()].find(k => k !== id); assert.equal(val(g, old, '食事').length, 2); assert.equal(await roll(), 1);
-    assert.deepEqual(val(g, old, '食事').map(r => r[0]), ['ML-P'], '年別ファイルに今年の行を残さない'); assert.deepEqual(val(g, id, '食事').map(r => r[0]), ['ML-T']);
-    g.tab(old, '食事').rows.push(meal('ML-T', T).map(v => g.cell(v, true))); await page.evaluate(async y => { mngReload(); await gRows(y); }, Y - 1); await wait(500); await page.click('[data-meal="ML-T"]'); assert.equal(await page.locator('#entryDlg').isVisible(), true); assert.equal((await page.evaluate(y => gRows(y), Y - 1))['食事'].filter(r => r[0] === 'ML-T').length <= 1, true);
+    g.failNext((m, u) => m === 'POST' && /:batchUpdate/.test(u) && !u.includes(id), 'abort'); assert.match(String(await roll()), /^NG/); const old = [...g.files.keys()].find(k => k !== id); assert.equal(val(g, old, '食事').length, 2); assert.equal(await roll(), 1);
+    assert.deepEqual(val(g, id, '食事').map(r => r[0]), ['ML-T']);
+    await page.evaluate(async y => { mngReload(); await gRows(y); }, Y - 1); await wait(500); await page.click('[data-meal="ML-T"]'); assert.equal(await page.locator('#entryDlg').isVisible(), true); assert.equal((await page.evaluate(y => gRows(y), Y - 1))['食事'].filter(r => r[0] === 'ML-P').length, 1);
   });
   test('Y-02 読み込めない月へ移ったら、前の日の記録を残さない', async c => {
     const { page } = await app(c, 'bind', { '体重': [weight('WT-1', T, 61.5)], '食事': [meal('ML-1', T)], 'トレーニング': [train('TR-1', T)] }); assert.equal(await page.locator('[data-meal]').count(), 1);
@@ -292,5 +292,29 @@ module.exports = L => {
     const PD = (Y - 1) + '-06-10', g = new FakeGoogle(), id = g.addNote('Physical Note 記録シート', TPL()), old = g.addNote('前年', TPL(), { appProperties: { pnKind: 'year', pnYear: String(Y - 1) } }); g.tab(id, '食事').rows.push(meal('ML-B', PD, { kcal: 555 }).map(v => g.cell(v, true))); g.tab(old, '食事').rows.push(meal('ML-B', PD).map(v => g.cell(v, true)));
     const { page } = await app(c, 'managed', {}, { g, id }); await page.click('#sheetLink'); await until(() => page.locator('#rollBtn').isVisible()); await page.click('#rollBtn'); await until(async () => /移せませんでした/.test(await page.locator('#mngErr').innerText())); assert.doesNotMatch(await page.locator('#mngErr').innerText(), /続きから/); await wait(500); assert.equal(await page.evaluate(() => gBoth.has('ML-B')), true);
     g.tab(old, '食事').rows.splice(1, 1); await page.evaluate(async y => { mngReload(); await gRows(y); }, Y - 1); assert.equal(await page.evaluate(() => recHold('ML-B')), false);
+  });
+
+  // ---------- 8回目の検査（Z-xx） ----------
+  const LOCK = '年の移動中', PDZ = (Y - 1) + '-06-10', idsOf = (g, f) => val(g, f, '食事').map(r => r[0]).sort(), put = (g, f, r) => g.tab(f, '食事').rows.push(r.map(v => g.cell(v, true))), rollY = p => p.evaluate(y => gRollYear(y).then(n => n, e => 'NG ' + e.message), Y - 1);
+  const twoFiles = () => { const g = new FakeGoogle(), id = g.addNote('Physical Note 記録シート', TPL()), old = g.addNote('前年', TPL(), { appProperties: { pnKind: 'year', pnYear: String(Y - 1) } }); put(g, old, meal('ML-T1', T)); put(g, old, meal('DONE-1', PDZ)); put(g, old, meal('DONE-2', PDZ)); for (const n of [1, 2]) put(g, id, meal('OLD-' + n, PDZ)); for (const n of [1, 2, 3]) put(g, id, meal('ML-T' + n, T)); return { g, id, old }; };
+  test('Z-01/02 2台で同時に年の移動をしても、記録が消えず、二重にもならない', async c => {
+    for (const ms of [0, 100, 300, 600, 1000]) { const { g, id, old } = twoFiles(), A = await app(c, 'managed', {}, { g, id }), B = await app(c, 'managed', {}, { g, id }); g.delay = 120; const r = await Promise.all([rollY(A.page), wait(ms).then(() => rollY(B.page))]); g.delay = 0;
+      assert.deepEqual(idsOf(g, id), ['ML-T1', 'ML-T2', 'ML-T3'], ms + ' ' + r); assert.deepEqual(idsOf(g, old), ['DONE-1', 'DONE-2', 'ML-T1', 'OLD-1', 'OLD-2'], ms + ' ' + r); assert.ok(r.includes(2), String(r)); assert.ok(!g.tab(id, LOCK)); }
+    const g = new FakeGoogle(), id = g.addNote('Physical Note 記録シート', TPL()); put(g, id, meal('OLD-1', PDZ)); put(g, id, meal('ML-T1', T)); const A = await app(c, 'managed', {}, { g, id }), B = await app(c, 'managed', {}, { g, id }); g.delay = 120; await Promise.all([rollY(A.page), rollY(B.page)]); g.delay = 0; assert.equal(g.files.size, 2, '年別ファイルは1つだけ'); assert.deepEqual(idsOf(g, id), ['ML-T1']); assert.ok(![...g.files.values()].some(f => f.sheets.some(s => s.title === LOCK)));
+  });
+  test('Z-01 印を別の端末に取られたら行を消さない。止まった印は、その端末ならすぐ、別の端末なら10分後に引き継ぐ', async c => {
+    const { g, id, old } = twoFiles(), { page } = await app(c, 'managed', {}, { g, id }), sh = () => g.files.get(id).sheets, mark = s => sh().push({ sheetId: Math.floor(Date.now() / 1000) - s, title: LOCK, cols: 26, rowCount: 10, rows: [] });
+    mark(60); assert.match(await rollY(page), /別の端末で移しています/); assert.equal(idsOf(g, id).length, 5); assert.ok(g.tab(id, LOCK)); sh().pop();
+    const h = g.handle.bind(g); let hit = 0; g.handle = (m, u, b) => { if (b && b.requests && b.requests.some(q => q.deleteDimension) && u.includes(id) && !hit++) { sh().splice(sh().findIndex(s => s.title === LOCK), 1); mark(5); } return h(m, u, b); }; assert.match(await rollY(page), /^NG/); assert.equal(hit, 1); assert.equal(idsOf(g, id).length, 5, '行は1つも消えない'); g.handle = h; sh().pop();
+    mark(700); assert.equal(await rollY(page), 2); assert.deepEqual(idsOf(g, id), ['ML-T1', 'ML-T2', 'ML-T3']); assert.equal(idsOf(g, old).length, 5);
+    put(g, id, meal('OLD-9', PDZ)); mark(30); await page.evaluate(x => localStorage.setItem('pn.app.rolling', String(x)), g.tab(id, LOCK).sheetId); assert.equal(await rollY(page), 1);
+  });
+  test('Z-01 移したあとに今年の記録が足りなければ、移したと言わずに知らせる', async c => {
+    const { g, id } = twoFiles(), { page } = await app(c, 'managed', {}, { g, id }), h = g.handle.bind(g); g.handle = (m, u, b) => { if (b && b.requests && b.requests.some(q => q.deleteDimension) && u.includes(id)) { const r = g.tab(id, '食事').rows; r.splice(1, 0, r.pop()); } return h(m, u, b); };
+    await page.click('#sheetLink'); await until(() => page.locator('#rollBtn').isVisible()); await page.click('#rollBtn'); await until(async () => /見つかりません（食事 ML-T3/.test(await page.locator('#mngErr').innerText())); assert.equal(await page.locator('#mngOk').innerText(), '');
+  });
+  test('Z-03 別の端末が年の移動をしているあいだは、訂正を保存しない。追加はできる', async c => {
+    const { g, id } = twoFiles(), { page } = await app(c, 'managed', {}, { g, id }), sh = g.files.get(id).sheets; sh.push({ sheetId: Math.floor(Date.now() / 1000), title: LOCK, cols: 26, rowCount: 10, rows: [] }); const b4 = JSON.stringify(val(g, id, '食事'));
+    await page.click('[data-meal="ML-T2"]'); await page.fill('#enContent', '直した'); await page.click('#enSave'); await until(async () => /前の年の記録を移している/.test(await page.locator('#enMsg').innerText())); assert.equal(JSON.stringify(val(g, id, '食事')), b4); g.files.get(id).sheets = g.files.get(id).sheets.filter(s => s.title !== LOCK); await page.click('#enSave'); await saved(page, /訂正/); assert.equal(val(g, id, '食事').find(r => r[0] === 'ML-T2')[4], '直した'); assert.equal(val(g, id, '食事').length, 5);
   });
 };
