@@ -14,22 +14,36 @@ const r1=n=>Math.round(n*10)/10;
 const recId=(tab,date)=>G_REC_TABS[tab].pre+'-'+date.replace(/-/g,'')+'-'+gRand(8);
 
 // ---------- 下書き ----------
-// 置き場は 保存先×種類（meal／weight／edit＝訂正／form＝控えから開き直した入力）ごとに1つ。見本はメモリの中だけ
+// 置き場は 保存先×種類（meal／weight／edit:記録ID＝訂正）ごと。控えから開き直した入力は、保存できるまで控えの中に持つ。見本はメモリの中だけ
 const enStore=DEMO?(()=>{const m=new Map();return {getItem:k=>m.has(k)?m.get(k):null,setItem:(k,v)=>{m.set(k,v);},removeItem:k=>{m.delete(k);}};})():localStorage;
 const enSlotKey=slot=>LS_ENTRY+':'+slot+':'+enDestKey();
 function draftSave(resume){
   if(!en||window.pnLoggedOut)return;
   if(resume)en.resume=true;
-  if((en.slot==='edit'||en.slot==='form')&&!en.resume)return;
-  try{enStore.setItem(enSlotKey(en.slot),JSON.stringify({dest:enDestKey(),at:Date.now(),resume:!!en.resume,slot:en.slot,type:en.type,id:en.id,edit:en.edit||null,v:en.v,picks:en.picks,touched:en.touched}));}catch(_){}
+  if(en.pend)pendAdd(Object.assign({},en.pend,{form:enForm(en)}));
+  if(en.pend&&!en.resume)return;
+  if(en.edit&&!en.resume&&JSON.stringify(en.v)===en.snap){draftDrop(en);return;}
+  try{enStore.setItem(enSlotKey(en.slot),JSON.stringify({dest:enDestKey(),at:Date.now(),resume:!!en.resume,slot:en.slot,type:en.type,id:en.id,edit:en.edit||null,snap:en.snap,pend:en.pend||null,v:en.v,picks:en.picks,touched:en.touched}));}catch(_){}
 }
 function draftLoad(slot){try{const d=JSON.parse(enStore.getItem(enSlotKey(slot))||'null');return d&&d.dest===enDestKey()&&(d.type==='meal'||d.type==='weight')&&d.v&&Date.now()-d.at<72*3600000?d:null;}catch(_){return null;}}
 // その入力の下書きだけを消す（同じ記録IDのときだけ）
 function draftDrop(x){if(!x)return;try{const d=JSON.parse(enStore.getItem(enSlotKey(x.slot))||'null');if(!d||d.id===x.id)enStore.removeItem(enSlotKey(x.slot));}catch(_){}}
+// 端末にある下書きの置き場の名前。3日を過ぎたものは消す
+function draftSlots(){
+  const pre=LS_ENTRY+':',end=':'+enDestKey(),a=[];if(DEMO)return a;
+  try{Object.keys(localStorage).filter(k=>k.startsWith(pre)).forEach(k=>{let d=null;try{d=JSON.parse(localStorage.getItem(k));}catch(_){}
+    if(!d||!(Date.now()-d.at<72*3600000))localStorage.removeItem(k);else if(k.endsWith(end))a.push(k.slice(pre.length,-end.length));});}catch(_){}
+  return a;
+}
 const enHasInput=()=>en&&(en.type==='meal'?!!(en.v.content.trim()||en.picks.length||NUT.some(([k])=>en.v[k]!=='')):en.v.kg!=='');
 
 // ---------- 開く・閉じる ----------
-// type: 'meal' | 'weight'。o: {item（訂正する記録）, when, kind, form（控えから戻す）}
+// 前の年のシートをつないだままのとき、その年の記録として入れてよいかを確かめる
+function enYearAsk(){
+  const ds=gDest();if(DEMO||!ds||ds.own||ds.year>=+jstToday().slice(0,4))return true;
+  return confirm('つないでいるのは'+ds.year+'年の記録シートです。'+ds.year+'年'+dayLabel(S.date>S.today?S.today:S.date)+'の記録として入力しますか？');
+}
+// type: 'meal' | 'weight'。o: {item（訂正する記録）, when, kind, form（控えから戻す）, pend（その控え）}
 function openEntry(type,o){
   o=o||{};
   if(!DEMO&&!gDest()){
@@ -38,25 +52,28 @@ function openEntry(type,o){
     return;
   }
   enToday();
-  const day=S.date>S.today?S.today:S.date,ds=gDest();
+  const day=S.date>S.today?S.today:S.date;
   let d=o.resume||(!o.item&&!o.form?draftLoad(type):null);
+  // 訂正の途中で画面が閉じていたら、続きから直すかを聞く
+  if(o.item&&!o.resume){d=draftLoad('edit:'+o.item.id);if(d&&!confirm('直しかけの内容があります。続きから直しますか？\n（キャンセルすると、直しかけの内容を消します）')){draftDrop(d);d=null;}}
   // 別の日・別の朝夜の書きかけは、黙って混ぜない
-  if(d&&!o.resume&&(d.v.date!==day||(o.when&&d.v.when!==o.when))&&!confirm(dayLabel(d.v.date)+(type==='weight'?' '+d.v.when:'')+'の書きかけがあります。続きから入力しますか？\n（キャンセルすると書きかけを消し、'+dayLabel(day)+(o.when?' '+o.when:'')+'の入力を新しく始めます）')){draftDrop({slot:type,id:d.id});d=null;}
-  if(!d&&!o.item&&!o.form&&!DEMO&&ds&&ds.year<+S.today.slice(0,4)&&!ds.own&&!confirm('つないでいるのは'+ds.year+'年の記録シートです。'+ds.year+'年'+dayLabel(day)+'の記録として入力しますか？'))return;
+  if(d&&!o.resume&&!o.item&&(d.v.date!==day||(o.when&&d.v.when!==o.when))&&!confirm(dayLabel(d.v.date)+(type==='weight'?' '+d.v.when:'')+'の書きかけがあります。続きから入力しますか？\n（キャンセルすると書きかけを消し、'+dayLabel(day)+(o.when?' '+o.when:'')+'の入力を新しく始めます）')){draftDrop({slot:type,id:d.id});d=null;}
+  if(!d&&!o.item&&!o.form&&!enYearAsk())return;
   const use=o.form||d;
-  if(use)en={type,slot:o.form?'form':use.slot||type,id:use.id,edit:use.edit||null,v:Object.assign({},use.v),picks:(use.picks||[]).slice(),touched:Object.assign({},use.touched)};
+  if(use)en={type,slot:use.slot||(o.form?'form':type),pend:o.pend||use.pend||null,id:use.id,edit:use.edit||null,v:Object.assign({},use.v),picks:(use.picks||[]).slice(),touched:Object.assign({},use.touched)};
   else if(type==='meal'){
     const m=o.item;
-    en={type,slot:m?'edit':type,id:m?m.id:recId('食事',day),edit:m||null,picks:[],touched:{},v:m?{date:m.date,time:m.time||'',kind:m.kind,content:m.content,status:m.status,kcal:'',p:'',f:'',c:''}
+    en={type,slot:m?'edit:'+m.id:type,id:m?m.id:recId('食事',day),edit:m||null,picks:[],touched:{},v:m?{date:m.date,time:m.time||'',kind:m.kind,content:m.content,status:m.status,kcal:'',p:'',f:'',c:''}
       :{date:day,time:S.date===S.today?jstIso().slice(11,16):'',kind:o.kind||mealGuess(),content:'',status:'',kcal:'',p:'',f:'',c:''}};
     if(m)NUT.forEach(([k])=>{en.v[k]=m[k]==null?'':String(m[k]);});
   }else{
     const w=o.item;
-    en={type,slot:w?'edit':type,id:w?w.id:recId('体重',day),edit:w||null,picks:[],touched:{},v:w?{date:w.date,when:w.when,kg:String(w.kg),note:w.note||''}:{date:day,when:o.when||(+jstIso().slice(11,13)<15?'朝':'夜'),kg:'',note:''}};
+    en={type,slot:w?'edit:'+w.id:type,id:w?w.id:recId('体重',day),edit:w||null,picks:[],touched:{},v:w?{date:w.date,when:w.when,kg:String(w.kg),note:w.note||''}:{date:day,when:o.when||(+jstIso().slice(11,13)<15?'朝':'夜'),kg:'',note:''}};
   }
-  en.tab='recent';en.q='';en.snap=JSON.stringify(en.v);
+  en.tab='recent';en.q='';en.snap=use&&use.snap||JSON.stringify(en.v);
+  if(o.resume)draftSave(); // 「戻ったら開く」の印は、1回で外す
   need(addMonth(ymOf(S.date),-1),true);
-  paintEntry(o.resume?(gCached()?'ログインを更新しました。もう一度「保存する」を押してください':'ログインを更新できませんでした。入力した内容は残っています'):d?'入力の途中から再開しました':'');
+  paintEntry(o.resume?(gCached()?'ログインを更新しました。もう一度「保存する」を押してください':'ログインを更新できませんでした。入力した内容は残っています'):d?(o.item?'直しかけの内容です':'入力の途中から再開しました'):'');
   const dl=enDlg();if(!dl.open)dl.showModal();
   dl.querySelector('.en-body').scrollTop=0;
   const f=type==='weight'?$('enKg'):null;if(f&&!en.edit)f.focus();else $('enTitle').focus();
@@ -65,8 +82,8 @@ function closeEntry(force){
   if(!en){if(enDlg().open)enDlg().close();return;}
   if(en.busy)return; // 保存中は閉じない（結果を必ず伝えるため）
   if(!force&&en.edit&&JSON.stringify(en.v)!==en.snap&&!confirm('直した内容を保存せずに閉じますか？'))return;
-  if(!force&&!en.edit){if(enHasInput())draftSave();else draftDrop(en);}
-  en=null;enDlg().close();
+  if(en.edit)draftDrop(en);else if(!force){if(enHasInput())draftSave();else draftDrop(en);}
+  en=null;enDlg().close();paintPend();
 }
 // 開いたまま日が変わっていたら「今日」を進める（今日を見ていたときは画面も今日へ）
 function enToday(){const t=jstToday();if(t!==S.today&&syncToday({today:t}))paintAll();}
@@ -92,21 +109,34 @@ function mealChoices(){
   return a.map(({n,item})=>({key:'M:'+item.id,name:item.content,sub:en.tab==='often'?n+'回':dayLabel(item.date),kcal:item.kcal,p:item.p,f:item.f,c:item.c,status:item.status==='確定'?'確定':item.status==='未確認'?'未確認':'推定',basis:'過去の記録 '+item.date+'（'+item.id+'）'}));
 }
 // 品や量を変えて、内容と栄養へ反映する。1つでも栄養が不明なら合計は空欄（一部だけの小計を合計にしない）
-// 手で直した欄は、直した値に「増えた・減った分」だけを足す。計算できないときは空欄に戻す
+// 手で直した欄は、量の変更なら同じ割合で、品の増減ならその分だけ動かす。計算できないときは空欄に戻す（0にしない）
 const pickText=p=>p.name+(p.q===1?'':' ×'+p.q);
 const pickSum=k=>en.picks.every(p=>p[k]!=null)?en.picks.reduce((a,p)=>a+p[k]*p.q,0):null;
+// 内容の文の中で、その品にあたる部分 [始まり, 終わり]。品名に「・」が入っていてもよいように、文字列のまま探す
+function pickSpan(s,name){
+  const cand=[];for(let i=s.indexOf(name);i>=0;i=s.indexOf(name,i+1)){const j=s.indexOf('・',i+name.length),z=j<0?s.length:j;cand.push([i,z,(i===0||s[i-1]==='・'?0:2)+(/^( ×[\d.]+)?$/.test(s.slice(i+name.length,z))?0:1)]);}
+  return cand.sort((a,b)=>a[2]-b[2])[0]||null;
+}
 function pickChange(fn){
-  const v=en.v,t=en.touched,s0={},t0=new Map(en.picks.map(p=>[p,pickText(p)]));NUT.forEach(([k])=>{s0[k]=pickSum(k);});
+  const v=en.v,t=en.touched,s0={},q0=new Map(en.picks.map(p=>[p,p.q]));NUT.forEach(([k])=>{s0[k]=pickSum(k);});
   fn();
+  const now=new Set(en.picks),added=en.picks.filter(p=>!q0.has(p)),gone=[...q0.keys()].filter(p=>!now.has(p)),qty=en.picks.filter(p=>q0.has(p)&&q0.get(p)!==p.q);let lost=false;
   if(!t.content)v.content=en.picks.map(pickText).join('・');
   else{
-    t0.forEach((old,p)=>{const now=en.picks.includes(p)?pickText(p):'';if(now===old)return;const a=v.content.split('・'),i=a.indexOf(old),n=i<0?a.findIndex(x=>x.includes(p.name)):i;if(n<0)return;if(!now)a.splice(n,1);else a[n]=i<0?a[n].replace(/ ×[\d.]+$/,'')+(p.q===1?'':' ×'+p.q):now;v.content=a.join('・');});
-    en.picks.forEach(p=>{if(!t0.has(p))v.content+=(v.content?'・':'')+pickText(p);});
+    qty.forEach(p=>{const x=pickSpan(v.content,p.name);if(!x){lost=true;return;}v.content=v.content.slice(0,x[0])+v.content.slice(x[0],x[1]).replace(/ ×[\d.]+$/,'')+(p.q===1?'':' ×'+p.q)+v.content.slice(x[1]);});
+    gone.forEach(p=>{const x=pickSpan(v.content,p.name);if(!x){lost=true;return;}v.content=(v.content.slice(0,x[0])+v.content.slice(x[1]+1)).replace(/・$/,'');});
+    added.forEach(p=>{v.content+=(v.content?'・':'')+pickText(p);});
   }
-  NUT.forEach(([k])=>{const now=pickSum(k),hand=enNum(v[k]);
-    if(!t[k])v[k]=en.picks.length&&now!=null?String(r1(now)):'';
-    else v[k]=now==null||s0[k]==null||hand==null||Number.isNaN(hand)?'':String(Math.max(0,r1(hand+now-s0[k])));});
+  NUT.forEach(([k])=>{const s=pickSum(k),hand=enNum(v[k]);
+    if(!t[k]){v[k]=en.picks.length&&s!=null?String(r1(s)):'';return;}
+    let n=hand==null||Number.isNaN(hand)||!en.picks.length?null:hand;
+    if(n!=null&&qty.length)n=s!=null&&s0[k]>0?n*s/s0[k]:en.picks.length===1?n*qty[0].q/q0.get(qty[0]):qty.every(p=>p[k]!=null)?n+qty.reduce((a,p)=>a+p[k]*(p.q-q0.get(p)),0):null;
+    if(n!=null)n=added.every(p=>p[k]!=null)?added.reduce((a,p)=>a+p[k]*p.q,n):null;
+    if(n!=null&&gone.length){n=gone.every(p=>p[k]!=null)?gone.reduce((a,p)=>a-p[k]*q0.get(p),n):null;if(n!=null&&n<=0&&s!==0)n=null;}
+    v[k]=n==null||n<0?'':String(r1(n));if(v[k]==='')delete t[k];});
+  if(!en.picks.length&&!v.content.trim())delete t.content;
   if(!t.status)v.status=!en.picks.length?'':en.picks.some(p=>p.status==='未確認')?'未確認':en.picks.every(p=>p.status==='確定')?'確定':'推定';
+  return lost?'食べたものの文も確かめてください':'';
 }
 function pickAdd(c){
   if(!en.picks.length&&(en.v.content.trim()||NUT.some(([k])=>en.v[k]!==''))){ // 先に手で入れた内容も1品として残す
@@ -114,8 +144,8 @@ function pickAdd(c){
     en.picks.push(o);en.touched={};
   }
   const same=en.picks.find(p=>p.key===c.key);
-  pickChange(()=>{if(same)same.q=r1(same.q+1);else en.picks.push(Object.assign({q:1},c));});
-  paintEntry();draftSave();
+  const note=pickChange(()=>{if(same)same.q=r1(same.q+1);else en.picks.push(Object.assign({q:1},c));});
+  paintEntry(note);draftSave();
 }
 
 // ---------- 確かめ ----------
@@ -197,7 +227,7 @@ const mealStatus=()=>en.v.status||(NUT.every(([k])=>en.v[k].trim()==='')?'未確
 const enMsg=(m,bad)=>{const e=$('enMsg');e.textContent=m;e.classList.toggle('bad',!!bad);};
 
 // ---------- 保存 ----------
-function enBusy(x,on){x.busy=on;['enSave','enCancel','enClose'].forEach(i=>{$(i).disabled=on;});$('enForm').inert=on;}
+function enBusy(x,on){x.busy=on;['enSave','enCancel','enClose'].forEach(i=>{$(i).disabled=on;});$('enForm').inert=on;if(!on&&enDlg().open)$('enSave').focus({preventScroll:true});}
 async function entrySave(){
   if(!en||$('enSave').disabled)return;
   const c=entryCheck();
@@ -235,7 +265,7 @@ async function entrySave(){
   if(r.kind==='unknown'||(r.kind==='conflict'&&r.ev)){ // 控えに移したので、入力画面は閉じる（同じ内容をもう一度送らせない）
     draftDrop(cur);en=null;enDlg().close();show('day');toast(r.message,null,null,9000);return;
   }
-  if(cur.slot==='edit'||cur.slot==='form')draftDrop(cur);else draftSave();
+  draftSave();
   enMsg(r.message,true);paintCheck();
 }
 const enForm=c=>({type:c.type,id:c.id,v:Object.assign({},c.v),picks:c.picks.slice(),touched:Object.assign({},c.touched)});
@@ -246,8 +276,9 @@ async function entryCancel(){
   const b=$('enCancel');if(!en||!en.edit||b.disabled)return;
   if(!b.classList.contains('armed')){b.classList.add('armed');b.textContent='もう一度押すと取り消し';return;}
   const cur=en,tab=cur.type==='meal'?'食事':'体重';enBusy(cur,true);enMsg('取り消しています…');
-  const r=await recWrite({tab,op:'取消',id:cur.id,date:cur.edit.date,label:tab+'の取り消し',same:(cur.type==='meal'?mealSame:weightSame)(cur.edit)});
-  enBusy(cur,false);if(en!==cur){toast(r.message,null,null,8000);return;}
+  let r;try{r=await recWrite({tab,op:'取消',id:cur.id,date:cur.edit.date,label:tab+'の取り消し',same:(cur.type==='meal'?mealSame:weightSame)(cur.edit)});}
+  catch(e){r={kind:'failed',message:'取り消せませんでした（'+(e&&e.message||e)+'）'};}finally{enBusy(cur,false);}
+  if(en!==cur){toast(r.message,null,null,8000);return;}
   if(r.kind==='saved'){draftDrop(cur);en=null;enDlg().close();recUndoToast(tab+'の記録を取り消しました',tab,cur.id,cur.edit.date);}
   else{enMsg(r.message,true);b.classList.remove('armed');b.textContent='この記録を取り消す';}
 }
@@ -293,6 +324,12 @@ function entryInit(){
   const dl=enDlg();
   [dl,$('goalDlg')].forEach(d=>['touchstart','touchmove','touchend'].forEach(t=>d.addEventListener(t,e=>e.stopPropagation(),{passive:true})));
   dl.addEventListener('cancel',e=>{e.preventDefault();closeEntry();});
+  // Esc を続けて押すと、ブラウザは cancel を無視して閉じる。保存中は Esc 自体を止め、それでも閉じたら開き直す
+  document.addEventListener('keydown',e=>{if(e.key==='Escape'&&((en&&en.busy)||goalBusy||teBusy)){e.preventDefault();e.stopImmediatePropagation();}},true);
+  dl.addEventListener('close',()=>{if(!en||dl.open)return;if(en.busy)dl.showModal();else{draftSave();en=null;paintPend();}});
+  $('goalDlg').addEventListener('close',()=>{if(goalBusy&&!$('goalDlg').open)$('goalDlg').showModal();});
+  // ログイン画面から「戻る」で、保存中のまま止まった画面が戻ってきたら読み直す（入力は下書きから戻る）
+  addEventListener('pageshow',e=>{if(e.persisted&&((en&&en.busy)||goalBusy||teBusy))location.reload();});
   $('enClose').addEventListener('click',()=>closeEntry());
   $('enSave').addEventListener('click',entrySave);$('enCancel').addEventListener('click',entryCancel);
   $('goalDlg').addEventListener('cancel',e=>{if(goalBusy)e.preventDefault();});
@@ -311,8 +348,8 @@ function entryInit(){
     if(d.seg){v[d.seg]=d.val;if(d.seg==='status')en.touched.status=1;[...b.parentNode.children].forEach(x=>x.setAttribute('aria-pressed',x===b));}
     else if(d.etab){en.tab=d.etab;[...b.parentNode.children].forEach(x=>x.setAttribute('aria-pressed',x===b));paintChoices();return;}
     else if(d.pick!=null){const y=$('enList').scrollTop;pickAdd(en.choices[+d.pick]);$('enList').scrollTop=y;const f=$('enList').querySelector('[data-pick="'+d.pick+'"]');if(f)f.focus({preventScroll:true});return;}
-    else if(d.q!=null){const p=en.picks[+d.q];pickChange(()=>{p.q=r1(p.q+Number(d.d));if(p.q<=0)en.picks.splice(+d.q,1);});
-      paintEntry();draftSave();const f=$('enForm').querySelector('[data-q="'+d.q+'"][data-d="'+d.d+'"]')||$('enQ');if(f)f.focus({preventScroll:true});return;}
+    else if(d.q!=null){const p=en.picks[+d.q],note=pickChange(()=>{p.q=r1(p.q+Number(d.d));if(p.q<=0)en.picks.splice(+d.q,1);});
+      paintEntry(note);draftSave();const f=$('enForm').querySelector('[data-q="'+d.q+'"][data-d="'+d.d+'"]')||$('enQ');if(f)f.focus({preventScroll:true});return;}
     else if(d.step){const n=enNum(v.kg),l=lastWeight(v.date,en.id);v.kg=fmt1(Math.max(0,(n==null||Number.isNaN(n)?(l?l.kg:60):n)+Number(d.step)));$('enKg').value=v.kg;}
     else if(d.wnote){const a=v.note.split('・').filter(Boolean),i=a.indexOf(d.wnote);if(i<0)a.push(d.wnote);else a.splice(i,1);v.note=a.join('・');$('enNote').value=v.note;b.setAttribute('aria-pressed',i<0);}
     else if(d.dup){const w=weightAt(v.date,v.when);if(w){const x=en;en=null;draftDrop(x);openEntry('weight',{item:w});}return;}
@@ -328,7 +365,7 @@ function entryInit(){
     if(d.start==='hide'){startMark('hide');paintStart();}else if(d.start==='goal')openGoal();else openEntry(d.start);
   });
   setInterval(()=>{if(document.visibilityState==='visible'&&!pnEditing())enToday();},30000);
-  addEventListener('pagehide',()=>{if(en&&enHasInput())draftSave();});
+  addEventListener('pagehide',()=>{if(en&&enHasInput())draftSave();teKeepOpen();});
   // ログインの更新から戻ったら、書きかけの画面へ戻す
-  setTimeout(()=>{const d=gDest()&&['meal','weight','edit','form'].map(draftLoad).find(x=>x&&x.resume);if(d)openEntry(d.type,{resume:d});else if(gDest())teResume();},0);
+  setTimeout(()=>{const d=gDest()&&draftSlots().map(draftLoad).find(x=>x&&x.resume);if(d)openEntry(d.type,{resume:d});else if(gDest())teResume();},0);
 }

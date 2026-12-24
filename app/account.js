@@ -28,12 +28,14 @@ function logout(){
   const wipe=st=>{try{Object.keys(st).filter(k=>/^(pn\.app\.|pn\.anko\.)/.test(k)).forEach(k=>st.removeItem(k));}catch(_){}};
   wipe(localStorage);wipe(sessionStorage);
   try{outCh.postMessage('out');}catch(_){}
+  try{localStorage.setItem('pn.logout',String(Date.now()));localStorage.removeItem('pn.logout');}catch(_){}
   location.replace(location.pathname+'?out');
 }
 // ほかのタブでログアウトしたら、このタブの表示も消す
 const outCh=!DEMO&&typeof BroadcastChannel==='function'?new BroadcastChannel('pn-logout'):null;
-if(outCh)outCh.onmessage=()=>{clearTimeout(saveT);window.pnLoggedOut=true;try{Object.keys(sessionStorage).filter(k=>/^pn\./.test(k)).forEach(k=>sessionStorage.removeItem(k));}catch(_){}location.replace(location.pathname+'?out');};
-addEventListener('storage',e=>{if(!DEMO&&GCLIENT&&(e.key===LS_GTOK||e.key===LS_SHEET||e.key===LS_EXSTATE||e.key===null)&&e.newValue===null){let s='',x='';try{s=localStorage.getItem(LS_SHEET);x=localStorage.getItem(LS_EXSTATE);}catch(_){}if(!s&&!x&&gSheet){clearTimeout(saveT);window.pnLoggedOut=true;location.replace(location.pathname+'?out');}}});
+const outNow=()=>{if(window.pnLoggedOut)return;clearTimeout(saveT);window.pnLoggedOut=true;try{Object.keys(sessionStorage).filter(k=>/^pn\./.test(k)).forEach(k=>sessionStorage.removeItem(k));}catch(_){}location.replace(location.pathname+'?out');};
+if(outCh)outCh.onmessage=outNow;
+addEventListener('storage',e=>{if(!DEMO&&GCLIENT&&(e.key===null||(e.key==='pn.logout'&&e.newValue)))outNow();});
 
 // ---------- 書き出し ----------
 // 表計算で開いたときに式として動かないよう、= + - @ で始まる文字列の頭に ' を付ける
@@ -73,19 +75,20 @@ async function openGone(){
 
 // ---------- 新しい版 ----------
 // 新しい版は裏で用意だけしておき、「更新」を押したとき（または全部のタブを閉じたとき）に切り替える。入力を守るため、勝手には読み直さない
-let swWait=null;
+let swReg=null;
 function swInit(){
   if(PN_STOP()||!('serviceWorker' in navigator)||!(location.protocol==='https:'||window.pnSwTest))return;
-  const sw=navigator.serviceWorker,ready=w=>{if(w&&sw.controller){swWait=w;$('verBar').hidden=false;}};
+  const sw=navigator.serviceWorker,ready=w=>{if(w&&sw.controller){$('verBar').hidden=false;}};
   navigator.serviceWorker.register('sw.js').then(r=>{
-    ready(r.waiting);
+    swReg=r;ready(r.waiting);
     r.addEventListener('updatefound',()=>{const w=r.installing;if(w)w.addEventListener('statechange',()=>{if(w.state==='installed')ready(w);});});
     document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible')r.update().catch(()=>{});});
   }).catch(()=>{});
 }
 function swGo(){
-  if(pnEditing()||!swWait)return;
-  navigator.serviceWorker.addEventListener('controllerchange',()=>location.reload(),{once:true});swWait.postMessage('go');
+  if(pnEditing()||!swReg)return;
+  const w=swReg.waiting;if(!w){location.reload();return;} // 別のタブで、もう切り替わっている
+  navigator.serviceWorker.addEventListener('controllerchange',()=>location.reload(),{once:true});w.postMessage('go');
 }
 
 function pnReady(){

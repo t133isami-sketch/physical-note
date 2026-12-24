@@ -1984,7 +1984,7 @@ function syncToday(d){
   if((wasThis||follow)&&!(gExBind&&gExBind.year!==+d.today.slice(0,4))){S.year=+d.today.slice(0,4);applyDate(follow?d.today:S.date);} // 前の年を見ているときはそのまま
   return true;
 }
-const kcalSum=ms=>(ms.every(m=>m.kcal!=null)?'合計 ':'分かる分 ')+fmt(ms.reduce((a,m)=>a+(m.kcal||0),0))+' kcal';
+const kcalSum=ms=>ms.some(m=>m.kcal!=null)?(ms.every(m=>m.kcal!=null)?'合計 ':'分かる分 ')+fmt(ms.reduce((a,m)=>a+(m.kcal||0),0))+' kcal':'栄養未入力';
 function hasRecord(k){const d=S.cache[ymOf(k)];if(!d)return false;const r=d.days.find(x=>x.date===k);return !!(r&&(r.meals>0||r.am!=null||r.pm!=null||r.training));}
 function applyDate(k){S.date=clampDate(k);S.listYm=S.graphYm=ymOf(S.date);}
 // 見る年を切り替える。前の年は、今日と同じ月日から見はじめる
@@ -2315,13 +2315,15 @@ document.addEventListener('click',e=>{const b=e.target.closest?e.target.closest(
 // 保存済みの記録をシート上で直接直す（開始・終了時刻、部位、メモ）。
 // 対象の行は記録IDで1行だけに特定し、開いたときと内容が変わっていたら何もしない（保存は records.js の recWrite）。
 // 書き込みは行の更新＋監査ログへの「変更」追加を1回にまとめ、読み戻して確かめてから完了とする。
-let teList=[],teCur=null;
+let teList=[],teCur=null,teBusy=false;
+// 保存中は、直す・閉じる・取り消すを止める（結果を必ず伝えるため）
+function teLock(on){teBusy=on;['teSave','teCancel','teDelete'].forEach(x=>{te$(x).disabled=on;});document.querySelectorAll('#trEdit .tef,#teSets').forEach(x=>{x.inert=on;});if(!on&&teCur)te$('teSave').focus({preventScroll:true});}
 const te$=id=>document.getElementById(id);
 const teNum=c=>gHas(c)&&typeof c.userEnteredValue.numberValue==='number'?c.userEnteredValue.numberValue:null;
 function teAddMin(hm,min){const p=String(hm).split(':');const s=(+p[0])*60+(+p[1])+min;return pad(Math.floor(s/60)%24)+':'+pad(s%60);}
 let teDelArm=false;
 function teOpen(i){
-  const t=teList[i];if(!t)return;teCur=t;
+  const t=teList[i];if(!t||teBusy)return;teCur=t;
   teDelArm=false;const db=te$('teDelete');db.classList.remove('armed');db.textContent='この記録を取り消す';
   te$('teDate').textContent=dayLabel(t.date)+' ・ '+(t.kind||'トレーニング');
   te$('teStart').value=t.start||'';
@@ -2346,7 +2348,7 @@ let teSnap='',teBack=null;
 const teState=()=>JSON.stringify([te$('teStart').value,te$('teEnd').value,te$('tePart').value,te$('teMemo').value,teEx]);
 function teClose(){te$('trEdit').classList.add('hide');teCur=null;if(teBack&&teBack.isConnected)teBack.focus();teBack=null;}
 // 画面の外を押した・キャンセル：直した内容があれば、捨ててよいか確かめる
-function teAsk(){if(teState()!==teSnap&&!confirm('直した内容を保存せずに閉じますか？'))return;teClose();}
+function teAsk(){if(teBusy)return;if(teState()!==teSnap&&!confirm('直した内容を保存せずに閉じますか？'))return;teClose();}
 // ---------- セット内訳の編集 ----------
 // 内訳テキストを項目（ラベル＋値）へ分解し、値を直して同じ書式へ戻す。単位は値から外して持ち、戻すときに付け直す。
 // 分からない断片は raw のまま保持し、編集対象にしない（書式を壊さないため）。
@@ -2537,37 +2539,39 @@ async function teSave(){
     const nd=teDetailText();
     if(nd!==(t.detail||'')){newDetail=nd;totalSets=teEx.reduce((a,e)=>a+e.sets.length,0);}
   }
-  const btn=te$('teSave');if(btn.disabled)return;btn.disabled=true;msg('保存しています…');
-  if(!DEMO&&!gCached())teKeepDraft(); // ログインの更新で画面が移っても、直した内容を戻せるように
+  if(teBusy)return;teLock(true);msg('保存しています…');
+  if(!DEMO&&!gCached())teKeepDraft(true); // ログインの更新で画面が移っても、直した内容を戻せるように
   try{
     const r=await recWrite({tab:G_TR_TAB,op:'変更',id:t.id,date:t.date,label:'トレーニング（'+dayLabel(t.date)+'）の訂正',same:v=>teSame(v,t),
       edit:v=>{v[3]=part;v[7]=memo;if(newDetail!=null){v[12]=totalSets;v[13]=newDetail;}
         if(timed&&start){v[6]=start;v[4]=minutes;v[5]=minutes/60;}else if(timed)v[6]='';}});
     teDropDraft();
     if(r.kind==='saved'){teClose();toast('訂正を保存しました');}else msg(r.message);
-  }finally{btn.disabled=false;}
+  }catch(e){msg('保存できませんでした（'+(e&&e.message||e)+'）');}finally{teLock(false);}
 }
 // 開いたときの内容とシートの行が同じか（別の端末やMuseで変わっていたら書かない）
 const teSame=(v,t)=>gKey(v[1])===t.date&&String(v[13])===(t.detail||'')&&String(v[3])===(t.part||'')&&String(v[7])===(t.memo||'')&&(typeof v[6]!=='string'||v[6].slice(0,5)===(t.start||''));
 const SS_TE='pn.app.tedraft';
-function teKeepDraft(){if(window.pnLoggedOut)return;try{sessionStorage.setItem(SS_TE,JSON.stringify({dest:gDest().id,snap:teSnap,t:teCur,ex:teEx,f:['teStart','teEnd','tePart','teMemo'].map(i=>te$(i).value)}));}catch(_){}}
+function teKeepDraft(auth){if(window.pnLoggedOut)return;try{sessionStorage.setItem(SS_TE,JSON.stringify({dest:gDest().id,auth:!!auth,snap:teSnap,t:teCur,ex:teEx,f:['teStart','teEnd','tePart','teMemo'].map(i=>te$(i).value)}));}catch(_){}}
+// 直している途中で画面が閉じるとき（読み直しなど）に残す
+function teKeepOpen(){if(!DEMO&&gDest()&&teCur&&!teBusy&&teState()!==teSnap)teKeepDraft();}
 function teDropDraft(){try{sessionStorage.removeItem(SS_TE);}catch(_){}}
 function teResume(){
   let o=null;try{o=JSON.parse(sessionStorage.getItem(SS_TE)||'null');}catch(_){}teDropDraft();
   if(!o||!o.t||!gDest()||gDest().id!==o.dest)return;
   teList=[o.t];teOpen(0);teEx=o.ex;['teStart','teEnd','tePart','teMemo'].forEach((i,n)=>{te$(i).value=o.f[n];});if(o.snap)teSnap=o.snap;teRenderSets();
-  te$('teMsg').textContent=gCached()?'ログインを更新しました。もう一度「保存する」を押してください':'ログインを更新できませんでした。直した内容は残っています';
+  te$('teMsg').textContent=!o.auth?'直しかけの内容です':gCached()?'ログインを更新しました。もう一度「保存する」を押してください':'ログインを更新できませんでした。直した内容は残っています';
 }
 // 保存済みの記録を取り消す。行は消さず「有効」を FALSE にし、監査ログに前後を残す（設定の「取り消した記録」から戻せる）
 async function teDelete(){
   const t=teCur;if(!t)return;
   const msg=m=>{te$('teMsg').textContent=m;};
   if(PN_STOP()){msg(G_STOP_MSG);return;}
-  const btn=te$('teDelete');if(btn.disabled)return;btn.disabled=true;msg('取り消しています…');
+  if(teBusy)return;teLock(true);msg('取り消しています…');
   try{
     const r=await recWrite({tab:G_TR_TAB,op:'取消',id:t.id,date:t.date,label:'トレーニング（'+dayLabel(t.date)+'）の取り消し',same:v=>teSame(v,t)});
     if(r.kind==='saved'){teClose();recUndoToast('トレーニングを取り消しました',G_TR_TAB,t.id,t.date);}else msg(r.message);
-  }finally{btn.disabled=false;}
+  }catch(e){msg('取り消せませんでした（'+(e&&e.message||e)+'）');}finally{teLock(false);}
 }
 // ---------- トレーニング記録の編集（ここまで） ----------
 // ---------- トレーニング記録の表示（ここまで） ----------

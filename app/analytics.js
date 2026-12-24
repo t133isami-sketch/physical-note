@@ -6,10 +6,11 @@ const anMonths=n=>{const a=[];for(let ym=ymOf(addDays(S.today,-(n*2-1)));ym<=ymO
 // 既存シートをつないでいるときは、その年の月しか読めない
 const anBlind=ym=>!DEMO&&gExLock()&&gExBind&&+ym.slice(0,4)!==gExBind.year;
 // 前の年が要るときは、年別ファイルの一覧を1度だけ取り直す（新しい端末では、まだ知らないため）
-let anFiles=null;
+let anFiles=null,anAt=0;
 function anYears(yms){
   const y=yms.map(m=>+m.slice(0,4)).find(x=>x<gThisYear());if(!y||DEMO||!GMODE()||gExLock()||gYears[y])return true;
-  if(!anFiles)anFiles=gListFiles().then(()=>{if(gYears[y]){gRowsC={};yms.filter(m=>+m.slice(0,4)===y).forEach(m=>{delete S.cache[m];delete S.at[m];});}anFiles='ok';},()=>{anFiles='ng';}).then(()=>{if(anRange)paintGraph();});
+  if(anFiles==='ng'&&Date.now()-anAt>60000)anFiles=null; // 通信に失敗しただけなら、あとでもう一度
+  if(!anFiles)anFiles=gListFiles().then(()=>{if(gYears[y]){gRowsC={};yms.filter(m=>+m.slice(0,4)===y).forEach(m=>{delete S.cache[m];delete S.at[m];});}anFiles='ok';},()=>{anFiles='ng';anAt=Date.now();}).then(()=>{if(anRange)paintGraph();});
   return typeof anFiles==='string';
 }
 function anNeed(ym){if(anBlind(ym))return null;if(!S.at[ym]&&!S.failed[ym])fetchMonth(ym,true);return S.cache[ym]||null;}
@@ -28,7 +29,7 @@ function periodStats(days,training,from,to){
 function weekStats(days,from,to){
   const m={};days.filter(d=>d.date>=from&&d.date<=to).forEach(d=>{const s=addDays(d.date,-parse(d.date).getUTCDay());(m[s]=m[s]||[]).push(d);});
   const mean=(a,f)=>{const v=a.map(d=>d[f]).filter(x=>x!=null);return v.length?{v:v.reduce((x,y)=>x+y,0)/v.length,n:v.length}:null;};
-  return Object.keys(m).sort().map(s=>({s,am:mean(m[s],'am'),kcal:mean(m[s],'kcal')}));
+  return Object.keys(m).sort().map(s=>({s,am:mean(m[s],'am'),kcal:mean(m[s].filter(d=>d.date!==S.today||d.done),'kcal')}));
 }
 function anChart(pts,label,unit,dec){
   const v=pts.filter(p=>p.y!=null);if(!v.length)return '<div class="empty">この期間の記録はありません</div>';

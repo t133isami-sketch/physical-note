@@ -37,12 +37,12 @@
       return o;
     }).filter(function (o) { return o.weightKg || o.reps || o.minutes || o.seconds; });
   }
-  var histSig = '';
+  var histSig = null;
   function syncHistory() {
     var url = dest(), R = root();
     if (!url || window.pnLoggedOut || (R && R.querySelector('dialog[open]')) || typeof S === 'undefined' || typeof trParse !== 'function') return;
-    var yms = Object.keys(S.cache), sig = url + yms.map(function (y) { return y + ':' + ((S.raw[y] || '').length); }).join();
-    if (sig === histSig) return;
+    var yms = Object.keys(S.cache), sig = [url].concat(yms.map(function (y) { return S.raw[y]; }), yms.map(function (y) { return !!S.at[y]; }), yms.map(function (y) { return S.cache[y]; }));
+    if (histSig && histSig.length === sig.length && sig.every(function (x, i) { return x === histSig[i]; })) return;
     var key = 'pn.app.training.history.v2:' + url, h = readJson(key), items = h && h.v === 1 && h.items && typeof h.items === 'object' ? h.items : {}, ch = false;
     var latest = {};
     yms.forEach(function (ym) {
@@ -55,9 +55,9 @@
         });
       });
     });
-    // 読み込んだ月の「前回」は、いまシートにある記録に合わせる（訂正・取消が反映されるように）。読み込んでいない月のものは残す
-    Object.keys(items).forEach(function (n) { var o = items[n]; if (o && S.cache[String(o.date).slice(0, 7)] && !latest[n]) { delete items[n]; ch = true; } });
-    Object.keys(latest).forEach(function (n) { var o = items[n], l = latest[n]; if (o && o.date > l.date && !S.cache[o.date.slice(0, 7)]) return; if (JSON.stringify(o) !== JSON.stringify(l)) { items[n] = l; ch = true; } });
+    // 読み込んだ月の「前回」は、いまシートにある記録に合わせる（訂正・取消が反映されるように）。まだ読み直せていない月（端末の写しだけ）のものは残す
+    Object.keys(items).forEach(function (n) { var o = items[n]; if (o && S.at[String(o.date).slice(0, 7)] && !latest[n]) { delete items[n]; ch = true; } });
+    Object.keys(latest).forEach(function (n) { var o = items[n], l = latest[n]; if (o && ((o.date > l.date && !S.at[o.date.slice(0, 7)]) || (o.date === l.date && !S.at[l.date.slice(0, 7)]))) return; if (JSON.stringify(o) !== JSON.stringify(l)) { items[n] = l; ch = true; } });
     if (ch) {
       var a = Object.keys(items).map(function (k) { return items[k]; }).sort(function (x, y) { return x.date < y.date ? 1 : -1; }).slice(0, 300), o = {};
       a.forEach(function (x) { o[norm(x.name)] = x; });
@@ -66,7 +66,11 @@
     histSig = sig;
   }
   setInterval(function () { if (document.visibilityState === 'visible') { syncHistory(); draftNote(); } }, 3000);
-  document.addEventListener('click', function (e) { if (e.target.closest && e.target.closest('.pn-te-launch-button')) syncHistory(); }, true);
+  document.addEventListener('click', function (e) {
+    if (!e.target.closest || !e.target.closest('.pn-te-launch-button')) return;
+    if (typeof enYearAsk === 'function' && !enYearAsk()) { e.preventDefault(); e.stopImmediatePropagation(); return; }
+    syncHistory();
+  }, true);
 
   // ---------- 2) 種目名の候補 ----------
   function nameList(R) {

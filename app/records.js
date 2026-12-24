@@ -230,7 +230,7 @@ document.addEventListener('click',async e=>{
   if(r.kind==='saved'){toast(r.message);paintPend();return;}
   b.disabled=false;b.textContent='確かめる';
   if(r.kind==='none'&&p){
-    if(p.form&&p.op==='追加'){if(confirm(r.message+'。入力した内容を開いて、もう一度保存しますか？')){pendDrop(p.ev);paintPend();openEntry(p.form.type,{form:p.form});}}
+    if(p.form&&p.op==='追加'){if(confirm(r.message+'。入力した内容を開いて、もう一度保存しますか？'))openEntry(p.form.type,{form:p.form,pend:p});}
     else if(confirm(r.message+'。この知らせを消しますか？（もう一度行うときは、記録を開いて操作してください）')){pendDrop(p.ev);paintPend();}
   }else if(r.kind==='conflict'){if(confirm(r.message+'。この知らせを消しますか？')){pendDrop(p.ev);paintPend();}}
   else if(p&&p.sid!==(gDest()||{}).id){if(confirm(r.message+'。この知らせを消しますか？')){pendDrop(p.ev);paintPend();}}

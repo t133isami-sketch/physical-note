@@ -15,7 +15,9 @@ const fs = require('fs'), os = require('os'), path = require('path'), assert = r
   await x.setOffline(true); await p.goto(U + '?demo'); assert.equal(await p.locator('#v-day').isVisible(), true); assert.equal(await ver(), '1,1'); await p.goto(U); assert.equal(await p.locator('#gBtn').isVisible(), true); await x.setOffline(false); console.log('OK オフラインで開ける');
   await p.addInitScript(() => { window.pnSwTest = true; });
   bump('2'); await p.goto(U + '?demo'); assert.equal(await ver(), '1,1', '切り替わるまでは全部が古い版'); await p.locator('#verBtn').waitFor(); await wait(500); assert.equal(await ver(), '1,1', '開いている画面は勝手に読み直さない'); assert.ok((await keys()).includes(k.find(n => /^physicalnote/.test(n))), '押すまでは古い版のキャッシュを残す');
+  const p2 = await x.newPage(); await p2.addInitScript(() => { window.pnSwTest = true; }); await p2.goto(U + '?demo'); await p2.locator('#verBtn').waitFor();
   await p.click('#verBtn'); await until(async () => (await ver().catch(() => '')) === '2,2'); assert.ok(!(await keys()).includes(k.find(n => /^physicalnote/.test(n)))); console.log('OK 「更新」を押すと新しい版へまとめて切り替わる');
+  await p2.click('#verBtn'); await until(async () => (await p2.evaluate(() => window.pnVer).catch(() => '')) === '2'); await p2.close(); console.log('OK 別のタブも「更新」で新しい版になる');
   bump('3'); broken = 'account.js'; await reg().catch(() => {}); await wait(800); await p.reload(); assert.equal(await p.locator('#verBar').isHidden(), true); assert.equal(await ver(), '2,2'); console.log('OK 1つでも取れなければ前の版のまま');
   await b.close(); s.close(); fs.rmSync(D, { recursive: true, force: true });
 })().catch(e => { console.error('NG ' + e.stack); process.exit(1); });
