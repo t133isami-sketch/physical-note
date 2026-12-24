@@ -76,7 +76,7 @@ module.exports = L => {
   });
   test('R-14 前から重なっている行も直せる', async c => {
     const { g, id, page } = await app(c, 'bind', { '体重': [weight('WT-1', T, 60), weight('WT-2', T, 62)], 'トレーニング': [train('TR-1', T), train('TR-2', T, { kind: 'オフ', part: '', min: '', h: '', start: '', sets: '', detail: '' })] });
-    await page.click('[data-weight="朝"]'); await page.fill('#enKg', '61'); await page.click('#enSave'); await saved(page, /訂正/); assert.equal(val(g, id, '体重').filter(r => r[3] === 61).length, 1);
+    await page.click('[data-weight="朝"]'); assert.equal(await page.locator('#entryDlg').isVisible(), false); await until(async () => /2件あります/.test(await toast(page))); await page.click('#toast button'); await page.click('[data-wid="WT-2"]'); assert.equal(await page.inputValue('#enKg'), '62'); await page.fill('#enKg', '61'); await page.click('#enSave'); await saved(page, /訂正/); assert.deepEqual(val(g, id, '体重').map(r => r[3]), [60, 61]); await page.click('.nav [data-v="day"]');
     await page.click('[data-tedit="0"]'); await page.fill('#teMemo', 'x'); await page.click('#teSave'); await until(() => val(g, id, 'トレーニング').some(r => r[7] === 'x'));
   });
   test('R-15 ログイン更新から戻ると入力画面が開き、更新できていなければそう伝える', async c => {
@@ -275,5 +275,22 @@ module.exports = L => {
     const { g, page } = await app(c), u = page.url(); page.on('dialog', d => d.accept()); await page.evaluate(() => { openEntry('meal'); en.v.content = '残っている入力'; en.slot = 'form'; draftSave(); en.v.content = ''; en.slot = 'meal'; closeEntry(); });
     g.failNext(isPost, 'abort'); await addWeight(page, 65); await until(() => page.locator('#pendBar').isVisible()); await page.click('[data-pcheck]'); await until(() => page.locator('#entryDlg').isVisible()); await page.evaluate(() => localStorage.setItem('pn.app.gtok', JSON.stringify({ t: 'x', exp: 1 }))); await page.click('#enSave'); await wait(1000);
     await page.goto(u).catch(() => {}); await page.evaluate(t => localStorage.setItem('pn.app.gtok', JSON.stringify({ t, exp: Date.now() + 3e6 })), g.token); await until(() => page.locator('#entryDlg').isVisible()); assert.equal(await page.inputValue('#enKg'), '65'); await page.click('#enSave'); await saved(page); await page.click('[data-add="meal"]'); assert.equal(await page.inputValue('#enContent'), '残っている入力');
+  });
+
+  // ---------- 7回目の検査（Y-xx） ----------
+  test('Y-01 初めての年の移動がコピー直後に止まっても、再実行で終わり、今年の記録を開ける', async c => {
+    const PD = (Y - 1) + '-06-10', { g, id, page } = await app(c, 'managed', { '食事': [meal('ML-P', PD), meal('ML-T', T)], 'トレーニング': [train('TR-T', T)] }), roll = () => page.evaluate(y => gRollYear(y).then(n => n, e => 'NG ' + e.message), Y - 1);
+    g.failNext((m, u) => m === 'POST' && /:batchUpdate/.test(u), 'abort'); assert.match(String(await roll()), /^NG/); const old = [...g.files.keys()].find(k => k !== id); assert.equal(val(g, old, '食事').length, 2); assert.equal(await roll(), 1);
+    assert.deepEqual(val(g, old, '食事').map(r => r[0]), ['ML-P'], '年別ファイルに今年の行を残さない'); assert.deepEqual(val(g, id, '食事').map(r => r[0]), ['ML-T']);
+    g.tab(old, '食事').rows.push(meal('ML-T', T).map(v => g.cell(v, true))); await page.evaluate(async y => { mngReload(); await gRows(y); }, Y - 1); await wait(500); await page.click('[data-meal="ML-T"]'); assert.equal(await page.locator('#entryDlg').isVisible(), true); assert.equal((await page.evaluate(y => gRows(y), Y - 1))['食事'].filter(r => r[0] === 'ML-T').length <= 1, true);
+  });
+  test('Y-02 読み込めない月へ移ったら、前の日の記録を残さない', async c => {
+    const { page } = await app(c, 'bind', { '体重': [weight('WT-1', T, 61.5)], '食事': [meal('ML-1', T)], 'トレーニング': [train('TR-1', T)] }); assert.equal(await page.locator('[data-meal]').count(), 1);
+    await page.evaluate(() => { const m = ymOf(S.date), o = need; delete S.cache[m]; S.failed[m] = true; paintDay(); }); assert.equal(await page.locator('#dayPane [data-meal]').count(), 0); assert.equal(await page.locator('[data-tedit]').count(), 0); assert.equal(await page.locator('#wAm').innerText(), '—'); assert.equal(await page.evaluate(() => teList.length), 0);
+  });
+  test('Y-03/04 内容が違って移せないときの案内。前年側の行を消せば直せる', async c => {
+    const PD = (Y - 1) + '-06-10', g = new FakeGoogle(), id = g.addNote('Physical Note 記録シート', TPL()), old = g.addNote('前年', TPL(), { appProperties: { pnKind: 'year', pnYear: String(Y - 1) } }); g.tab(id, '食事').rows.push(meal('ML-B', PD, { kcal: 555 }).map(v => g.cell(v, true))); g.tab(old, '食事').rows.push(meal('ML-B', PD).map(v => g.cell(v, true)));
+    const { page } = await app(c, 'managed', {}, { g, id }); await page.click('#sheetLink'); await until(() => page.locator('#rollBtn').isVisible()); await page.click('#rollBtn'); await until(async () => /移せませんでした/.test(await page.locator('#mngErr').innerText())); assert.doesNotMatch(await page.locator('#mngErr').innerText(), /続きから/); await wait(500); assert.equal(await page.evaluate(() => gBoth.has('ML-B')), true);
+    g.tab(old, '食事').rows.splice(1, 1); await page.evaluate(async y => { mngReload(); await gRows(y); }, Y - 1); assert.equal(await page.evaluate(() => recHold('ML-B')), false);
   });
 };

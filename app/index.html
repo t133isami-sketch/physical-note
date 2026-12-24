@@ -1462,7 +1462,7 @@ const gTidy=out=>{Object.keys(out).forEach(k=>{out[k]=out[k].filter(gFilled);});
 // 1年分は1回読んで少しの間使い回す（となりの月をまとめて読むため）
 let gRowsC={};
 const gArch=new Map(); // 年別ファイルに移した記録（記録ID→年）。表示はできるが、アプリからは直せない
-const gBoth=new Set(); // 年の移動が途中で止まり、両方のファイルにある記録ID
+const gBoth=new Map(); // 年の移動が途中で止まり、両方のファイルにある記録（記録ID→年）
 function gRows(y){
   y=+y||gThisYear();
   const c=gRowsC[y];if(c&&Date.now()-c.at<60000)return c.p;
@@ -1478,10 +1478,10 @@ function gRows(y){
     if(gExLock()||!gYears[y])return main;
     const R=gTidy(await gGet(gYears[y],G_ALL));
     // 同じ記録IDが両方にあれば、今年のファイルの行だけを出す（1件を2件に見せない）
-    G_REC.forEach(([t])=>{
-      const m=main[t]||[],id=r=>G_REC_TABS[t]&&r&&r[0]?String(r[0]):'',mine=new Set(m.map(id).filter(Boolean)),have=new Set();
-      const keep=(R[t]||[]).filter(r=>{const k=id(r);if(k&&mine.has(k)){gBoth.add(k);return false;}if(k){gArch.set(k,+y);gBoth.delete(k);}have.add(gSig(r));return true;});
-      mine.forEach(k=>gArch.delete(k));
+    [gBoth,gArch].forEach(m=>m.forEach((v,k)=>{if(v===y)m.delete(k);})); // この年の分を作り直す
+    G_REC.forEach(([t,cols])=>{
+      const m=main[t]||[],id=r=>G_REC_TABS[t]&&r&&r[0]?String(r[0]):'',mine=new Map(m.filter(id).map(r=>[id(r),gRowYear(cols,r)])),have=new Set();
+      const keep=(R[t]||[]).filter(r=>{const k=id(r),ry=gRowYear(cols,r);if(ry&&ry!==y)return false;if(k&&mine.has(k)){if(mine.get(k)===y)gBoth.set(k,y);return false;}if(k)gArch.set(k,y);have.add(gSig(r));return true;});
       R[t]=keep.concat(m.filter(r=>!have.has(gSig(r))));
     });
     return R;
@@ -1536,7 +1536,10 @@ async function gRollYear(y){
     // 同じ記録IDで内容が違う行は、どちらが正しいか決められないので移さない
     let ng=0;G_REC.forEach(([t,cols])=>{if(!G_REC_TABS[t])return;const at=new Map((A[t]||[]).filter(r=>gFilled(r)&&r[0]).map(r=>[String(r[0]),gSig(r)]));
       (M[t]||[]).forEach(r=>{if(gFilled(r)&&gRowYear(cols,r)===y&&at.has(String(r[0]))&&at.get(String(r[0]))!==gSig(r))ng++;});});
-    if(ng)throw new Error('同じ記録IDで内容の違う行が'+ng+'件あります。今年のシートと'+y+'年のシートを見比べ、いらない方の行を消してから、もう一度移してください');
+    if(ng)throw Object.assign(new Error('同じ記録IDで内容の違う行が'+ng+'件あります。今年のシートと'+y+'年のシートを見比べ、いらない方の行を消してから、もう一度移してください'),{diff:true});
+    // 前回、コピーの直後に止まって残った「その年でない行」を片づける（今年のシートに同じ行があるものだけ）
+    const extra={};G_REC.forEach(([t,cols])=>{const mine=new Set((M[t]||[]).filter(gFilled).map(gSig));extra[t]=[];(A[t]||[]).forEach((r,n)=>{const ry=gFilled(r)&&gRowYear(cols,r);if(ry&&ry!==y&&mine.has(gSig(r)))extra[t].push(n);});});
+    await gDeleteRows(arch,extra);
     for(const [t,cols] of G_REC){
       const have=new Set((A[t]||[]).filter(gFilled).map(gSig));
       const add=(M[t]||[]).filter(r=>gFilled(r)&&gRowYear(cols,r)===y&&!have.has(gSig(r)));
@@ -1764,7 +1767,7 @@ document.getElementById('rollBtn').addEventListener('click',async e=>{
   mngBusy=true;mngMsg(y+'年の記録を移しています…（閉じずにお待ちください）');paintMng();
   try{const n=await gRollYear(y);delete gOld[y];await gListFiles();mngReload();await gRows(gThisYear()).catch(()=>{});
     mngMsg(y+'年の記録を'+n+'件、「'+G_TITLE+'（'+y+'年）」に移しました。');}
-  catch(err){mngMsg('','途中で止まりました（'+(err&&err.message||err)+'）。記録は消えていません。もう一度押すと続きから移します。');}
+  catch(err){mngReload();gRows(y).catch(()=>{});mngMsg('',err&&err.diff?'移せませんでした。'+err.message:'途中で止まりました（'+(err&&err.message||err)+'）。記録は消えていません。もう一度押すと続きから移します。');}
   mngBusy=false;paintMng();
 });
 document.getElementById('rsBtn').addEventListener('click',()=>{document.getElementById('rsBox').hidden=false;document.getElementById('rsBtn').hidden=true;document.getElementById('rsIn').focus();});
@@ -2019,7 +2022,9 @@ function paintDay(){
   const d=need(ymOf(k));
   need(ymOf(addDays(k,-7)),true);need(ymOf(addDays(k,7)),true);
   $('dayPane').classList.toggle('loading',!d);
-  if(!d){$('nutNote').textContent=S.failed[ymOf(k)]?'読み込めませんでした。上の「再読み込み」を押してください。':'読み込み中…';return;}
+  if(!d){$('nutNote').textContent=S.failed[ymOf(k)]?'読み込めませんでした。上の「再読み込み」を押してください。':'読み込み中…';
+    // 前に見ていた日の記録を残さない（別の日の記録を直してしまうため）
+    teList=[];['train','meals','ringSub','wAmN','wPmN'].forEach(x=>{$(x).textContent='';});['ringNum','wAm','wPm','pv-p','pv-f','pv-c'].forEach(x=>{$(x).textContent='—';});['p','f','c'].forEach(f=>{$('pr-'+f).textContent='';$('pb-'+f).style.width='0%';});ringSp.to(0,{damping:1,response:.5});$('mealTitle').textContent='食事';return;}
   const st=d.settings,row=d.days.find(x=>x.date===k)||{};
   const meals=d.meals.filter(m=>m.date===k);
   const sum=f=>meals.reduce((a,m)=>a+(m[f]||0),0);

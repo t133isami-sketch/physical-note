@@ -63,8 +63,8 @@ mkdir -p /tmp/old && git archive 7fe6adb | tar -x -C /tmp/old && PN_ROOT=/tmp/ol
 node tests/e2e/before-after.js
 ```
 
-- 独立した検査：実装とは別の担当が操作して不具合を探し、直して再検査した。見つかったものと直し方は `docs/CHECKLIST.md` の4節（R・S・U・V・W・X）、回帰テストは `tests/e2e/review.js`。
-- 2026-12-25 時点のテスト数：画面操作101、単体133、RM計算5,422、オフライン・更新5。
+- 独立した検査：実装とは別の担当が操作して不具合を探し、直して再検査した。見つかったものと直し方は `docs/CHECKLIST.md` の4節（R・S・U・V・W・X・Y）、回帰テストは `tests/e2e/review.js`。
+- 2026-12-25 時点のテスト数：画面操作104、単体133、RM計算5,422、オフライン・更新5。
 - どれも疑似GoogleとPCのブラウザ（スマホ幅）での結果。**実際のGoogleと実機では確かめていない。**
 
 ## 入力が失われないための置き場

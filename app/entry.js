@@ -390,7 +390,9 @@ function entryInit(){
     const b=e.target.closest&&e.target.closest('[data-add],[data-meal],[data-weight],[data-start]');if(!b)return;const d=b.dataset;
     enToday();
     if(d.add)return openEntry(d.add);
-    if(d.weight){const w=((S.cache[ymOf(S.date)]||{}).weights||[]).find(x=>x.date===S.date&&x.when===d.weight);return openEntry('weight',w?{item:w}:{when:d.weight});}
+    if(d.weight){const ws=((S.cache[ymOf(S.date)]||{}).weights||[]).filter(x=>x.date===S.date&&x.when===d.weight),w=ws[0];
+      if(ws.length>1){toast('この日の'+d.weight+'の体重が'+ws.length+'件あります。一覧から選んで直してください','一覧を開く',()=>{S.listYm=ymOf(S.date);S.type='朝夜体重';show('list');paintAll();});return;}
+      return openEntry('weight',w?{item:w}:{when:d.weight});}
     if(d.meal){const m=Object.keys(S.cache).map(k=>S.cache[k].meals.find(x=>x.id===d.meal)).find(Boolean);if(m)openEntry('meal',{item:m});return;}
     if(d.start==='hide'){startMark('hide');paintStart();}else if(d.start==='goal')openGoal();else openEntry(d.start);
   });
