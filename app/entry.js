@@ -38,6 +38,8 @@ function draftSettled(p){
   const num=(x,y)=>{const n=enNum(x);return n==null?y===''||y==null:n===Number(y);},v=d.v,o=d.edit||{},day=v.date===o.date||v.date===gKey(a[1]);
   if(day&&(d.type==='meal'?(v.time===(o.time||'')||v.time===a[2])&&v.kind===a[3]&&v.content.trim()===a[4]&&NUT.every(([k],i)=>num(v[k],a[5+i]))&&(!v.status||v.status===a[10]):num(v.kg,a[3])&&v.note.trim()===a[4]))draftDrop({slot:'edit:'+p.id,id:p.id});
 }
+// もう1つの置き場（form）に残った、控えと結びついていない入力
+const enSpare=type=>{const d=draftLoad('form');return d&&!d.pend&&d.type===type?d:null;};
 // 端末にある下書きの置き場の名前。3日を過ぎたものは消す
 function draftSlots(){
   const pre=LS_ENTRY+':',end=':'+enDestKey(),a=[];if(DEMO)return a;
@@ -63,12 +65,12 @@ function openEntry(type,o){
   }
   enToday();
   const day=S.date>S.today?S.today:S.date;
-  let d=o.resume||(!o.item&&!o.form?draftLoad(type):null);
-  if(o.item&&!DEMO&&pendAll().some(p=>p.id===o.item.id&&p.op==='変更')){toast('前の訂正が保存できたか未確認です。先に「確かめる」を押してください',null,null,6000);return;}
+  let d=o.resume||(!o.item&&!o.form?draftLoad(type)||enSpare(type):null);
+  if(o.item&&recHold(o.item.id))return;
   // 訂正の途中で画面が閉じていたら、続きから直すかを聞く
   if(o.item&&!o.resume){d=draftLoad('edit:'+o.item.id);if(d&&!confirm('直しかけの内容があります。続きから直しますか？\n（キャンセルすると、直しかけの内容を消します）')){draftDrop(d);d=null;}}
   // 別の日・別の朝夜の書きかけは、黙って混ぜない
-  if(d&&!o.resume&&!o.item&&(d.v.date!==day||(o.when&&d.v.when!==o.when))&&!confirm(dayLabel(d.v.date)+(type==='weight'?' '+d.v.when:'')+'の書きかけがあります。続きから入力しますか？\n（キャンセルすると書きかけを消し、'+dayLabel(day)+(o.when?' '+o.when:'')+'の入力を新しく始めます）')){draftDrop({slot:type,id:d.id});d=null;}
+  if(d&&!o.resume&&!o.item&&(d.v.date!==day||(o.when&&d.v.when!==o.when))&&!confirm(dayLabel(d.v.date)+(type==='weight'?' '+d.v.when:'')+'の書きかけがあります。続きから入力しますか？\n（キャンセルすると書きかけを消し、'+dayLabel(day)+(o.when?' '+o.when:'')+'の入力を新しく始めます）')){draftDrop({slot:d.slot,id:d.id});d=null;}
   if(!d&&!o.item&&!o.form&&!enYearAsk())return;
   const use=o.form||d;
   if(use)en={type,slot:use.slot||(o.form?'form':type),pend:o.pend||use.pend||null,id:use.id,edit:use.edit||null,v:Object.assign({},use.v),picks:(use.picks||[]).slice(),touched:Object.assign({},use.touched)};
@@ -288,8 +290,8 @@ async function entrySave(){
     if(cur.edit)draftSave();else draftDrop(cur); // 訂正は、届いたと確かめられるまで直した内容を残す
     en=null;enDlg().close();show('day');toast(r.message,null,null,9000);return;
   }
-  if(r.idHit&&!cur.edit&&confirm('この入力は、すでに保存した記録の続きになっています。新しい記録として保存しますか？')){
-    draftDrop(cur);if(cur.pend){pendDrop(cur.pend.ev);cur.pend=null;cur.slot=cur.type;}
+  if(r.idHit&&!cur.edit&&confirm('すでに「'+r.idHit+'」が保存されています。別の記録として、もう1件追加しますか？\n（直したいときはキャンセルして、その記録を開いてください）')){
+    draftDrop(cur);if(cur.pend){pendDrop(cur.pend.ev);cur.pend=null;const d=draftLoad(cur.type);if(!d||d.id===cur.id)cur.slot=cur.type;} // 別の書きかけがあれば、それを上書きしない
     cur.id=recId(cur.type==='meal'?'食事':'体重',v.date);return entrySave();
   }
   if(had)pendAdd(cur.pend); // 送れなかったので、控えに戻す

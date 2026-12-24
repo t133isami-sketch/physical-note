@@ -1461,6 +1461,7 @@ const gRaw=id=>gGet(id,G_REC.map(([t])=>[t,'A2:Z']));
 const gTidy=out=>{Object.keys(out).forEach(k=>{out[k]=out[k].filter(gFilled);});return out;};
 // 1年分は1回読んで少しの間使い回す（となりの月をまとめて読むため）
 let gRowsC={};
+const gArch=new Map(); // 年別ファイルに移した記録（記録ID→年）。表示はできるが、アプリからは直せない
 function gRows(y){
   y=+y||gThisYear();
   const c=gRowsC[y];if(c&&Date.now()-c.at<60000)return c.p;
@@ -1475,6 +1476,7 @@ function gRows(y){
     // 前の年：年別ファイルを読み、今年のファイルにまだ残っているその年の行も足す（同じ行は二重にしない）
     if(gExLock()||!gYears[y])return main;
     const R=gTidy(await gGet(gYears[y],G_ALL));
+    {const has=new Set(),ids=(X,f)=>G_REC.forEach(([t])=>(X[t]||[]).forEach(r=>{if(r&&r[0])f(String(r[0]));}));ids(main,k=>{has.add(k);gArch.delete(k);});ids(R,k=>{if(!has.has(k))gArch.set(k,+y);});}
     G_REC.forEach(([t])=>{const have=new Set((R[t]||[]).map(gSig));R[t]=(R[t]||[]).concat((main[t]||[]).filter(r=>!have.has(gSig(r))));});
     return R;
   })().catch(e=>{delete gRowsC[y];throw e;});
@@ -2466,6 +2468,7 @@ window.pnAppendToDay=async function(date){
   if(!recs.length)return {ok:false,msg:'この日に保存済みの記録がありません'};
   recs.sort((a,b)=>String(a.start||'').localeCompare(String(b.start||'')));
   const t=recs[recs.length-1]; // 開始時刻が最も遅い記録（同じ日に複数あるとき）
+  if(recHold(t.id))return {ok:false,msg:'この記録は、いまここでは直せません'};
   teList=[t];teOpen(0);
   if(!teEx)return {ok:false,msg:'この記録は内訳の形式が違うため、ここでは追加できません',opened:true};
   const ax=te$('teSets').querySelector('.te-add-ex');if(ax)ax.click();
@@ -2473,7 +2476,7 @@ window.pnAppendToDay=async function(date){
 };
 document.addEventListener('click',e=>{
   const b=e.target&&e.target.closest?e.target.closest('[data-tedit]'):null;
-  if(b){teOpen(+b.dataset.tedit);return;}
+  if(b){const t=teList[+b.dataset.tedit];if(t&&!recHold(t.id))teOpen(+b.dataset.tedit);return;}
   if(!e.target||!e.target.id)return;
   if(e.target.id==='teCancel'||e.target.id==='trEdit')teAsk();
   else if(e.target.id==='teSave')teSave();
@@ -2542,25 +2545,31 @@ async function teSave(){
   if(teBusy)return;teLock(true);msg('保存しています…');
   if(!DEMO&&!gCached())teKeepDraft(true); // ログインの更新で画面が移っても、直した内容を戻せるように
   try{
-    const r=await recWrite({tab:G_TR_TAB,op:'変更',id:t.id,date:t.date,label:'トレーニング（'+dayLabel(t.date)+'）の訂正',same:v=>teSame(v,t),
+    const r=await recWrite({tab:G_TR_TAB,op:'変更',id:t.id,date:t.date,label:'トレーニング（'+dayLabel(t.date)+'）の訂正',form:DEMO?null:teForm(),same:v=>teSame(v,t),
       edit:v=>{v[3]=part;v[7]=memo;if(newDetail!=null){v[12]=totalSets;v[13]=newDetail;}
         if(timed&&start){v[6]=start;v[4]=minutes;v[5]=minutes/60;}else if(timed)v[6]='';}});
     teDropDraft();
-    if(r.kind==='saved'){teClose();toast('訂正を保存しました');}else msg(r.message);
+    if(r.kind==='saved'){teClose();toast('訂正を保存しました');}
+    else if(r.ev){teClose();show('day');toast(r.message,null,null,9000);} // 直した内容は控えが持つ。「確かめる」から開き直せる
+    else msg(r.message);
   }catch(e){msg('保存できませんでした（'+(e&&e.message||e)+'）');}finally{teLock(false);}
 }
 // 開いたときの内容とシートの行が同じか（別の端末やMuseで変わっていたら書かない）
 const teSame=(v,t)=>gKey(v[1])===t.date&&String(v[13])===(t.detail||'')&&String(v[3])===(t.part||'')&&String(v[7])===(t.memo||'')&&(typeof v[6]!=='string'||v[6].slice(0,5)===(t.start||''));
 const SS_TE='pn.app.tedraft';
-function teKeepDraft(auth){if(window.pnLoggedOut)return;try{sessionStorage.setItem(SS_TE,JSON.stringify({dest:gDest().id,auth:!!auth,snap:teSnap,t:teCur,ex:teEx,f:['teStart','teEnd','tePart','teMemo'].map(i=>te$(i).value)}));}catch(_){}}
+const teForm=auth=>JSON.parse(JSON.stringify({dest:gDest().id,auth:!!auth,snap:teSnap,t:teCur,ex:teEx,f:['teStart','teEnd','tePart','teMemo'].map(i=>te$(i).value)}));
+function teKeepDraft(auth){if(window.pnLoggedOut)return;try{sessionStorage.setItem(SS_TE,JSON.stringify(teForm(auth)));}catch(_){}}
 // 直している途中で画面が閉じるとき（読み直しなど）に残す
 function teKeepOpen(){if(!DEMO&&gDest()&&teCur&&!teBusy&&teState()!==teSnap)teKeepDraft();}
 function teDropDraft(){try{sessionStorage.removeItem(SS_TE);}catch(_){}}
 function teResume(){
-  let o=null;try{o=JSON.parse(sessionStorage.getItem(SS_TE)||'null');}catch(_){}teDropDraft();
+  let o=null;try{o=JSON.parse(sessionStorage.getItem(SS_TE)||'null');}catch(_){}teDropDraft();teRestore(o);
+}
+// 直しかけの内容で編集画面を開く（ログインの更新から戻ったとき・届いていなかった訂正の控えから）
+function teRestore(o,note){
   if(!o||!o.t||!gDest()||gDest().id!==o.dest)return;
   teList=[o.t];teOpen(0);teEx=o.ex;['teStart','teEnd','tePart','teMemo'].forEach((i,n)=>{te$(i).value=o.f[n];});if(o.snap)teSnap=o.snap;teRenderSets();
-  te$('teMsg').textContent=!o.auth?'直しかけの内容です':gCached()?'ログインを更新しました。もう一度「保存する」を押してください':'ログインを更新できませんでした。直した内容は残っています';
+  te$('teMsg').textContent=note?note:!o.auth?'直しかけの内容です':gCached()?'ログインを更新しました。もう一度「保存する」を押してください':'ログインを更新できませんでした。直した内容は残っています';
 }
 // 保存済みの記録を取り消す。行は消さず「有効」を FALSE にし、監査ログに前後を残す（設定の「取り消した記録」から戻せる）
 async function teDelete(){

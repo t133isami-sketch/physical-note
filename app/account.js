@@ -106,7 +106,7 @@ function pnReady(){
   $('setGoal').addEventListener('click',()=>{$('setPanel').hidden=true;openGoal();});
   $('setGone').addEventListener('click',openGone);$('goneClose').addEventListener('click',()=>$('goneDlg').close());
   ['touchstart','touchmove','touchend'].forEach(t=>$('goneDlg').addEventListener(t,e=>e.stopPropagation(),{passive:true}));
-  $('goneList').addEventListener('click',async e=>{const b=e.target.closest('[data-back]');if(!b)return;b.disabled=true;
+  $('goneList').addEventListener('click',async e=>{const b=e.target.closest('[data-back]');if(!b)return;if(recHold(b.dataset.back)){$('goneDlg').close();return;}b.disabled=true;
     const r=await recWrite({tab:b.dataset.tab,op:'復元',id:b.dataset.back,date:b.dataset.date,label:b.dataset.tab+'の復元'});
     if(r.kind==='saved'){b.closest('.item').remove();toast('元に戻しました');}else{b.disabled=false;const m=document.createElement('small');m.textContent=r.message;b.closest('.item').querySelector('.body').appendChild(m);}});
   $('setLink').hidden=false;
