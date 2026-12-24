@@ -653,7 +653,7 @@
     try {
       for (var i = 0; i < window.localStorage.length; i++) {
         var k = window.localStorage.key(i);
-        if (k && k.indexOf(DRAFT_PREFIX) === 0) out.push({ key: k, raw: window.localStorage.getItem(k) });
+        if (k && k.indexOf(DRAFT_PREFIX) === 0 && k.indexOf('DEMO-physical-note') < 0) out.push({ key: k, raw: window.localStorage.getItem(k) });
       }
     } catch (e) { /* 読めないときは何もしない */ }
     return out;

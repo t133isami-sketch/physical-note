@@ -13,7 +13,7 @@ async function paintAccount(){
 function localLeft(){
   const o=[];
   if(pendAll().length)o.push('保存できたか未確認の記録 '+pendAll().length+'件');
-  try{if(localStorage.getItem(LS_ENTRY))o.push('入力途中の食事・体重');}catch(_){}
+  try{if(Object.keys(localStorage).some(k=>k.startsWith(LS_ENTRY)))o.push('入力途中の食事・体重');}catch(_){}
   try{for(let i=0;i<localStorage.length;i++){const k=localStorage.key(i);
     if(/^pn\.app\.training\.draft\./.test(k)){const x=JSON.parse(localStorage.getItem(k)||'null'),r=x&&x.draft;if(x&&(x.startedAt!=null||(r&&((r.exercises||[]).length||r.freeText||r.bodyParts)))){o.push('入力途中のトレーニング');break;}}}
     for(let i=0;i<localStorage.length;i++){const k=localStorage.key(i);if(/^pn\.app\.training\.outbox\./.test(k)){const x=JSON.parse(localStorage.getItem(k)||'null');if(x&&x.state!=='saved'){o.push('保存を確かめていないトレーニング');break;}}}
@@ -27,10 +27,13 @@ function logout(){
   clearTimeout(saveT);window.pnLoggedOut=true;
   const wipe=st=>{try{Object.keys(st).filter(k=>/^(pn\.app\.|pn\.anko\.)/.test(k)).forEach(k=>st.removeItem(k));}catch(_){}};
   wipe(localStorage);wipe(sessionStorage);
+  try{outCh.postMessage('out');}catch(_){}
   location.replace(location.pathname+'?out');
 }
 // ほかのタブでログアウトしたら、このタブの表示も消す
-addEventListener('storage',e=>{if(!DEMO&&GCLIENT&&(e.key===LS_GTOK||e.key===null)&&e.newValue===null){let s='',x='';try{s=localStorage.getItem(LS_SHEET);x=localStorage.getItem(LS_EXSTATE);}catch(_){}if(!s&&!x&&gSheet){clearTimeout(saveT);window.pnLoggedOut=true;location.replace(location.pathname+'?out');}}});
+const outCh=!DEMO&&typeof BroadcastChannel==='function'?new BroadcastChannel('pn-logout'):null;
+if(outCh)outCh.onmessage=()=>{clearTimeout(saveT);window.pnLoggedOut=true;try{Object.keys(sessionStorage).filter(k=>/^pn\./.test(k)).forEach(k=>sessionStorage.removeItem(k));}catch(_){}location.replace(location.pathname+'?out');};
+addEventListener('storage',e=>{if(!DEMO&&GCLIENT&&(e.key===LS_GTOK||e.key===LS_SHEET||e.key===LS_EXSTATE||e.key===null)&&e.newValue===null){let s='',x='';try{s=localStorage.getItem(LS_SHEET);x=localStorage.getItem(LS_EXSTATE);}catch(_){}if(!s&&!x&&gSheet){clearTimeout(saveT);window.pnLoggedOut=true;location.replace(location.pathname+'?out');}}});
 
 // ---------- 書き出し ----------
 // 表計算で開いたときに式として動かないよう、= + - @ で始まる文字列の頭に ' を付ける
@@ -46,7 +49,7 @@ async function exportData(){
   try{
     let R;
     if(DEMO){R={'食事':[],'体重':[],'トレーニング':[]};for(let i=1;i<=12;i++){const d=S.cache[S.year+'-'+pad(i)];if(d)Object.keys(demoList).forEach(t=>d[demoList[t]].forEach(x=>R[t].push(itemToRec[t](x))));}}
-    else{if(!gDest()&&!gSheet)throw new Error('Googleでログインすると書き出せます');R=await gRows(S.year);}
+    else{if(!gDest()&&!gSheet)throw new Error('Googleでログインすると書き出せます');const all=await gRows(S.year);R=Object.assign({},all);G_REC.forEach(([t,c])=>{if(all[t])R[t]=all[t].filter(r=>{const y=gRowYear(c,r);return !y||y===+S.year;});});}
     const st=jstToday(),name='physical-note-'+S.year;
     if(k==='json'){const o={app:'Physical Note',exported:jstText()+' JST',year:S.year,tabs:{}};Object.keys(G_EX_HEAD).forEach(t=>{if(R[t])o.tabs[t]={columns:G_EX_HEAD[t],rows:R[t]};});await saveFile(name+'-'+st+'.json',JSON.stringify(o,null,1),'application/json');}
     else await saveFile(name+'-'+({'食事':'meals','体重':'weight','トレーニング':'training','月曜体組成':'body'})[k]+'-'+st+'.csv',csvText([G_EX_HEAD[k]].concat(R[k]||[])),'text/csv');
@@ -64,21 +67,32 @@ async function openGone(){
     else{gRowsC={};const R=await gRows(S.year);Object.keys(G_REC_TABS).forEach(t=>(R[t]||[]).forEach(r=>{const x=r[G_REC_TABS[t].on];if((x===false||String(x==null?'':x).trim().toUpperCase()==='FALSE')&&+String(gKey(r[1])).slice(0,4)===S.year&&r[0])a.push({tab:t,v:r});}));}
     a.sort((x,y)=>gKey(x.v[1])<gKey(y.v[1])?1:-1);
     const what={'食事':v=>v[3]+' '+v[4],'体重':v=>v[2]+' '+v[3]+'kg','トレーニング':v=>(v[3]||v[2]||'トレーニング')};
-    box.innerHTML=a.length?a.slice(0,100).map(({tab,v})=>`<div class="item"><span class="tag p">${tab==='トレーニング'?'筋トレ':tab}</span><div class="body">${esc(what[tab](v))}<small>${esc(dayLabel(gKey(v[1])))}</small></div><button type="button" class="te-mini" data-back="${esc(v[0])}" data-tab="${tab}" data-date="${esc(gKey(v[1]))}">元に戻す</button></div>`).join(''):'<p class="empty">取り消した記録はありません</p>';
+    box.innerHTML=a.length?a.slice(0,300).map(({tab,v})=>`<div class="item"><span class="tag p">${tab==='トレーニング'?'筋トレ':tab}</span><div class="body">${esc(what[tab](v))}<small>${esc(dayLabel(gKey(v[1])))}</small></div><button type="button" class="te-mini" data-back="${esc(v[0])}" data-tab="${tab}" data-date="${esc(gKey(v[1]))}">元に戻す</button></div>`).join('')+(a.length>300?'<p class="empty">新しい300件を出しています。残りは記録シートで確かめてください</p>':''):'<p class="empty">取り消した記録はありません</p>';
   }catch(e){box.innerHTML='<p class="empty">'+esc('読み込めませんでした（'+(e&&e.message||e)+'）')+'</p>';}
 }
 
 // ---------- 新しい版 ----------
+// 新しい版は裏で用意だけしておき、「更新」を押したとき（または全部のタブを閉じたとき）に切り替える。入力を守るため、勝手には読み直さない
+let swWait=null;
 function swInit(){
-  if(PN_STOP()||!('serviceWorker' in navigator)||location.protocol!=='https:')return;
-  const had=!!navigator.serviceWorker.controller;let told=false;
-  navigator.serviceWorker.addEventListener('controllerchange',()=>{if(!had||told)return;told=true;$('verBar').hidden=false;}); // 入力を守るため、勝手には読み直さない
-  addEventListener('load',()=>navigator.serviceWorker.register('sw.js').then(r=>document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible')r.update().catch(()=>{});})).catch(()=>{}));
+  if(PN_STOP()||!('serviceWorker' in navigator)||!(location.protocol==='https:'||window.pnSwTest))return;
+  const sw=navigator.serviceWorker,ready=w=>{if(w&&sw.controller){swWait=w;$('verBar').hidden=false;}};
+  navigator.serviceWorker.register('sw.js').then(r=>{
+    ready(r.waiting);
+    r.addEventListener('updatefound',()=>{const w=r.installing;if(w)w.addEventListener('statechange',()=>{if(w.state==='installed')ready(w);});});
+    document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible')r.update().catch(()=>{});});
+  }).catch(()=>{});
+}
+function swGo(){
+  if(pnEditing()||!swWait)return;
+  navigator.serviceWorker.addEventListener('controllerchange',()=>location.reload(),{once:true});swWait.postMessage('go');
 }
 
 function pnReady(){
   pnBoot();entryInit();analyticsInit();swInit();paintPend();
-  $('verBtn').addEventListener('click',()=>{if(!pnEditing())location.reload();});
+  $('verBtn').addEventListener('click',swGo);
+  // 見本の筋トレ入力が端末に残す下書き・履歴は、開くたびと閉じるときに消す
+  const demoWipe=()=>{try{Object.keys(localStorage).filter(k=>k.includes('DEMO-physical-note')).forEach(k=>localStorage.removeItem(k));}catch(_){}};demoWipe();if(DEMO)addEventListener('pagehide',demoWipe);
   $('acOut').addEventListener('click',logout);$('exRun').addEventListener('click',exportData);
   $('setGoal').addEventListener('click',()=>{$('setPanel').hidden=true;openGoal();});
   $('setGone').addEventListener('click',openGone);$('goneClose').addEventListener('click',()=>$('goneDlg').close());

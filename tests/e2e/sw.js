@@ -13,7 +13,9 @@ const fs = require('fs'), os = require('os'), path = require('path'), assert = r
   bump('1'); await p.goto(U + '?demo'); await p.evaluate(async () => { await caches.open('physicalnote-app-v30-old'); await caches.open('other-app'); }); await reg();
   await until(async () => (await keys()).length === 2); let k = await keys(); assert.ok(k.includes('other-app'), 'ほかのキャッシュは残す'); assert.ok(!k.includes('physicalnote-app-v30-old')); console.log('OK 旧キャッシュだけ消す');
   await x.setOffline(true); await p.goto(U + '?demo'); assert.equal(await p.locator('#v-day').isVisible(), true); assert.equal(await ver(), '1,1'); await p.goto(U); assert.equal(await p.locator('#gBtn').isVisible(), true); await x.setOffline(false); console.log('OK オフラインで開ける');
-  bump('2'); await p.goto(U + '?demo'); assert.equal(await ver(), '1,1', '切り替わるまでは全部が古い版'); await reg(); await until(async () => !(await keys()).includes(k.find(n => /^physicalnote/.test(n)))); assert.equal(await ver(), '1,1', '開いている画面は勝手に読み直さない'); await p.reload(); assert.equal(await ver(), '2,2'); console.log('OK 新しい版へまとめて切り替わる');
-  bump('3'); broken = 'account.js'; await reg().catch(() => {}); await wait(800); await p.reload(); assert.equal(await ver(), '2,2'); console.log('OK 1つでも取れなければ前の版のまま');
+  await p.addInitScript(() => { window.pnSwTest = true; });
+  bump('2'); await p.goto(U + '?demo'); assert.equal(await ver(), '1,1', '切り替わるまでは全部が古い版'); await p.locator('#verBtn').waitFor(); await wait(500); assert.equal(await ver(), '1,1', '開いている画面は勝手に読み直さない'); assert.ok((await keys()).includes(k.find(n => /^physicalnote/.test(n))), '押すまでは古い版のキャッシュを残す');
+  await p.click('#verBtn'); await until(async () => (await ver().catch(() => '')) === '2,2'); assert.ok(!(await keys()).includes(k.find(n => /^physicalnote/.test(n)))); console.log('OK 「更新」を押すと新しい版へまとめて切り替わる');
+  bump('3'); broken = 'account.js'; await reg().catch(() => {}); await wait(800); await p.reload(); assert.equal(await p.locator('#verBar').isHidden(), true); assert.equal(await ver(), '2,2'); console.log('OK 1つでも取れなければ前の版のまま');
   await b.close(); s.close(); fs.rmSync(D, { recursive: true, force: true });
 })().catch(e => { console.error('NG ' + e.stack); process.exit(1); });

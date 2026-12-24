@@ -13,7 +13,7 @@ const recOn=c=>{if(!gHas(c))return true;const v=c.userEnteredValue;return !(v.bo
 
 // ---------- 控え（送ったが結果を確かめていない記録） ----------
 function pendAll(){try{const a=JSON.parse(localStorage.getItem(LS_PEND)||'[]');return Array.isArray(a)?a.filter(p=>p&&typeof p.sid==='string'&&typeof p.ev==='string'&&typeof p.id==='string'):[];}catch(_){return [];}}
-function pendWrite(a){try{if(a.length)localStorage.setItem(LS_PEND,JSON.stringify(a));else localStorage.removeItem(LS_PEND);return true;}catch(_){return false;}}
+function pendWrite(a){if(window.pnLoggedOut)return false;try{if(a.length)localStorage.setItem(LS_PEND,JSON.stringify(a));else localStorage.removeItem(LS_PEND);return true;}catch(_){return false;}}
 const pendAdd=p=>pendWrite(pendAll().filter(x=>x.ev!==p.ev).concat([p]));
 const pendDrop=ev=>pendWrite(pendAll().filter(x=>x.ev!==ev));
 const pendHere=()=>{const d=gDest();return d?pendAll().filter(p=>p.sid===d.id):[];};
@@ -43,8 +43,9 @@ function recVals(r,tab){const sp=G_REC_TABS[tab],a=[];for(let i=0;i<sp.n;i++)a.p
 
 // 書いてよいかの、記録どうしの決まり（体重は1日の朝・夜に1件ずつ／同じ日にオフと実施を両方は持たない）
 function recRule(s,tab,v){
-  const on=recRows(s,tab).filter(x=>x[0]!==v[0]&&gKey(x[1])===v[1]);
-  if(tab==='体重'&&on.some(x=>x[2]===v[2]))return {kind:'conflict',dup:on.find(x=>x[2]===v[2])[0],message:v[1].slice(5).replace('-','/')+' の'+v[2]+'の体重は、すでに記録されています。最新の記録を読み込みました。訂正するときは、その記録を開いてください'};
+  const on=recRows(s,tab).filter(x=>x[0]!==v[0]&&gKey(x[1])===gKey(v[1]));
+  const w=x=>String(x[2]).trim()||'朝'; // 朝夜の空欄は、画面と同じく朝とみなす
+  if(tab==='体重'&&on.some(x=>w(x)===w(v)))return {kind:'conflict',message:gKey(v[1]).slice(5).replace('-','/')+' の'+w(v)+'の体重は、すでに記録されています。最新の記録を読み込みました。訂正するときは、その記録を開いてください'};
   if(tab==='トレーニング'){const off=v[2]==='オフ',x=on.find(y=>(y[2]==='オフ')!==off&&String(y[2]).trim()!=='');if(x)return {kind:'conflict',message:'同じ日に'+(off?'トレーニング':'オフ（休養日）')+'の記録があるため、保存していません'};}
   return null;
 }
@@ -99,7 +100,8 @@ async function recWriteLocked(o,ds,sp){
     after=before.slice();
     if(o.op==='変更')o.edit(after);else after[sp.on]=o.op==='復元';
     after[sp.upd]=now;
-    if(o.op!=='取消'){const rule=recRule(s,o.tab,after);if(rule){recRefresh();return rule;}}
+    // 訂正は、日付・朝夜・区分を変えたときだけ重なりを見る（前から重なっている行も直せるように）
+    if(o.op==='復元'||(o.op==='変更'&&(gKey(after[1])!==gKey(before[1])||after[2]!==before[2]))){const rule=recRule(s,o.tab,after);if(rule){recRefresh();return rule;}}
     // 変えていないセルは、読み取った値と表示形式のまま書き戻す
     want=after.map((v,i)=>i===sp.upd?gDV(gSerialTime(now),'t'):v===before[i]?teKeepCell(old[i]):sp.kind[i]==='d'?gDV(gSerialDate(v),'d'):gCV(v));
     first={updateCells:{range:{sheetId:s.sheet,startRowIndex:idx,endRowIndex:idx+1,startColumnIndex:0,endColumnIndex:sp.n},rows:[{values:want}],fields:G_FIELDS}};
@@ -123,7 +125,7 @@ async function recSend({o,ds,s,ev,first,before,after,now,verify}){
   const v=await verify().catch(()=>'unknown');
   if(v==='same'){pendDrop(ev);return recSaved(o);}
   paintPend();
-  if(v==='conflict')return {kind:'conflict',message:'保存した行を確かめたところ、内容が違っていました。別の端末と同時に変わった可能性があります。シートと監査ログを確かめてください',ev};
+  if(v==='conflict'||v==='later')return {kind:'conflict',message:'保存した行を確かめたところ、内容が違っていました。別の端末と同時に変わった可能性があります。シートと監査ログを確かめてください',ev};
   return {kind:'unknown',message:REC_UNK,ev};
 }
 function recSameRow(a,b,sp,loose){return b.every((v,i)=>(loose&&(i===sp.made||i===sp.upd))||(sp.kind[i]==='d'?gKey(a[i])===gKey(v):a[i]===v||(v===''&&a[i]==='')));}
@@ -133,7 +135,7 @@ async function recVerify(sid,tab,id,ev,after){
   if(tab==='設定')return s.evs.includes(ev)?(after.every((v,i)=>teNum((s.rows[i+1]||[])[1])===v)?'same':'conflict'):'none';
   const sp=G_REC_TABS[tab],hit=s.rows.slice(1).filter(r=>gStrOf(r[0])===id);
   if(!s.evs.includes(ev))return 'none';
-  return hit.length===1&&recSameRow(recVals(hit[0],tab),after,sp)?'same':'conflict';
+  return hit.length===1&&recSameRow(recVals(hit[0],tab),after,sp)?'same':hit.length===1&&ev==='EV-'+id?'later':'conflict'; // later＝追加は届いていて、その後に変わった
 }
 function recRefresh(){try{const p=refresh();if(p&&p.catch)p.catch(()=>{});}catch(_){}}
 function recSaved(o){recRefresh();paintPend();return {kind:'saved',message:(o.label||o.tab)+'を保存しました'};}
@@ -144,6 +146,7 @@ async function pendCheck(ev){
   let v;try{const locks=gTrLocks(),f=()=>recVerify(p.sid,p.tab,p.id,p.ev,p.after);v=locks?await locks.request('pn-bridge-save:'+p.sid,{mode:'exclusive'},f):await f();}
   catch(e){return {kind:'unknown',message:'確かめられませんでした（'+(e&&e.message||'通信を確かめてください')+'）'};}
   if(v==='same'){pendDrop(ev);recRefresh();return {kind:'saved',message:p.label+'は保存されていました'};}
+  if(v==='later'){pendDrop(ev);recRefresh();return {kind:'saved',message:p.label+'は保存されていました（その後に変わっています）'};}
   if(v==='none')return {kind:'none',message:'シートに届いていませんでした'};
   return {kind:'conflict',message:'シートの内容が、送った内容と違います。その後に変わったか、同時に変わった可能性があります。シートを確かめてください'};
 }
@@ -194,10 +197,10 @@ function demoWrite(o){
   if(o.op==='追加'){if(dup(o.row))return sameDay;put(o.row);fix(o.date);}
   else if(o.op==='復元'){const i=demoGone.findIndex(g=>g.v[0]===o.id);if(i<0)return {kind:'failed',message:'見つかりませんでした'};if(dup(demoGone[i].v))return sameDay;put(demoGone.splice(i,1)[0].v);fix(o.date);}
   else{
-    const d=demoMonthOf(o.date),i=d[key].findIndex(x=>x.id===o.id);if(i<0)return {kind:'failed',message:'見つかりませんでした'};
+    const d=Object.keys(demoMem).map(k=>demoMem[k]).find(m=>m[key].some(x=>x.id===o.id))||demoMonthOf(o.date),i=d[key].findIndex(x=>x.id===o.id);if(i<0)return {kind:'failed',message:'見つかりませんでした'};
     const v=itemToRec[o.tab](d[key][i]);
     if(o.op==='変更'){const w=v.slice();o.edit(w);if(dup(w))return sameDay;d[key].splice(i,1);put(w);fix(w[1]);}else{d[key].splice(i,1);demoGone.push({tab:o.tab,v});}
-    fix(o.date);
+    fix(v[1]);
   }
   demoTouch();
   return {kind:'saved',message:'見本に反映しました（この画面の中だけ）'};
@@ -217,8 +220,8 @@ function toast(msg,act,fn,ms){
 function recUndoToast(msg,tab,id,date){toast(msg,'元に戻す',async()=>{const r=await recWrite({tab,op:'復元',id,date,label:tab+'の記録'});toast(r.kind==='saved'?'元に戻しました':r.message,null,null,r.kind==='saved'?3000:8000);});}
 // 結果が分からない記録の帯（今日の画面の上）
 function paintPend(){
-  const box=$('pendBar');if(!box)return;const a=DEMO?[]:pendHere();box.hidden=!a.length;
-  box.innerHTML=a.map(p=>`<div class="prow"><span><b>保存できたか未確認</b>${esc(p.label)}</span><button type="button" data-pcheck="${esc(p.ev)}">確かめる</button></div>`).join('');
+  const box=$('pendBar');if(!box)return;const a=DEMO?[]:pendAll(),sid=(gDest()||{}).id;box.hidden=!a.length;
+  box.innerHTML=a.map(p=>`<div class="prow"><span><b>保存できたか未確認${p.sid===sid?'':'（前につないでいたシート）'}</b>${esc(p.label)}</span><button type="button" data-pcheck="${esc(p.ev)}">確かめる</button></div>`).join('');
 }
 document.addEventListener('click',async e=>{
   const b=e.target.closest&&e.target.closest('[data-pcheck]');if(!b)return;
@@ -230,5 +233,6 @@ document.addEventListener('click',async e=>{
     if(p.form&&p.op==='追加'){if(confirm(r.message+'。入力した内容を開いて、もう一度保存しますか？')){pendDrop(p.ev);paintPend();openEntry(p.form.type,{form:p.form});}}
     else if(confirm(r.message+'。この知らせを消しますか？（もう一度行うときは、記録を開いて操作してください）')){pendDrop(p.ev);paintPend();}
   }else if(r.kind==='conflict'){if(confirm(r.message+'。この知らせを消しますか？')){pendDrop(p.ev);paintPend();}}
+  else if(p&&p.sid!==(gDest()||{}).id){if(confirm(r.message+'。この知らせを消しますか？')){pendDrop(p.ev);paintPend();}}
   else toast(r.message,null,null,6000);
 });

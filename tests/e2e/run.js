@@ -1,5 +1,5 @@
 // E2Eテスト（疑似Google・ダミーデータだけ。実際のGoogleにはつながない）
-// 実行： node tests/e2e/run.js [名前の一部]    並列数： PN_JOBS=4
+// 実行： node tests/e2e/run.js [名前の一部]    並列数： PN_JOBS=6
 'use strict';
 const assert = require('assert'), H = require('./harness');
 const { serve, open, launch, FakeGoogle, TPL, jst } = H;
@@ -177,9 +177,10 @@ test('画面幅320〜横向き・大きい画面で横にはみ出さない', as
 test('キーボード：Escで閉じ、フォーカスが戻る。入力欄に名前がある', async c => { const { page } = await app(c); await page.focus('[data-add="meal"]'); await page.keyboard.press('Enter'); await until(() => page.locator('#entryDlg').isVisible()); const nameless = await page.evaluate(() => [...document.querySelectorAll('#entryDlg input,#entryDlg textarea,#entryDlg button')].filter(e => !(e.getAttribute('aria-label') || (e.labels && e.labels.length) || e.textContent.trim())).map(e => e.outerHTML)); assert.deepEqual(nameless, []); await page.keyboard.press('Escape'); assert.equal(await page.locator('#entryDlg').isVisible(), false); assert.equal(await page.evaluate(() => document.activeElement.dataset.add), 'meal'); });
 test('旧接続（表示だけ）では書き込みへ進めず、ログインを案内', async c => { const g = new FakeGoogle(); const { page } = await app(c, 'none', {}, { g, id: 'none', ls: { 'pn.app.api': 'https://script.google.com/macros/s/AKfyTEST/exec', 'pn.app.key': 'k' } }); await page.click('[data-add="meal"]', { timeout: 3000 }).catch(() => {}); assert.equal(await page.locator('#entryDlg').isVisible(), false); assert.equal(g.writes().length, 0); });
 
+require('./review.js')({ test, app, val, toast, saved, addWeight, addMeal, meal, weight, train, T, Y, wait, until, isPost, FakeGoogle, TPL, jst, assert });
 (async () => {
   const q = process.argv[2], list = q ? tests.filter(t => t.name.includes(q)) : tests, s = await serve(), browser = await launch(); let i = 0, ng = 0; const t0 = Date.now();
-  await Promise.all([...Array(+process.env.PN_JOBS || 4)].map(async () => { while (i < list.length) { const t = list[i++], c = { base: s.base, browser, ctxs: [], pages: [] }, a = Date.now(); let err = null; let tm; try { await Promise.race([t.fn(c), new Promise((_, r) => { tm = setTimeout(() => r(new Error('60秒を超えました')), 60000); })]); c.pages.forEach(p => { assert.deepEqual(p.errors, [], 'ページのエラー'); assert.deepEqual(p.csp, [], 'CSP違反'); }); } catch (e) { err = e; ng++; if (process.env.PN_SHOTS) for (const [n, p] of c.pages.entries()) await p.screenshot({ path: process.env.PN_SHOTS + '/ng-' + tests.indexOf(t) + '-' + n + '.png' }).catch(() => {}); } clearTimeout(tm);
-    console.log((err ? 'NG ' : 'OK ') + t.name + ' (' + (Date.now() - a) + 'ms)' + (err ? '\n   ' + String(err.message).split('\n').slice(0, 9).join('\n   ') : '')); for (const x of c.ctxs) await x.close().catch(() => {}); } }));
+  await Promise.all([...Array(+process.env.PN_JOBS || 6)].map(async () => { while (i < list.length) { const t = list[i++], c = { base: s.base, browser, ctxs: [], pages: [] }, a = Date.now(); let err = null; let tm; try { await Promise.race([t.fn(c), new Promise((_, r) => { tm = setTimeout(() => r(new Error('60秒を超えました')), 60000); })]); c.pages.forEach(p => { assert.deepEqual(p.errors, [], 'ページのエラー'); assert.deepEqual(p.csp, [], 'CSP違反'); }); } catch (e) { err = e; ng++; if (process.env.PN_SHOTS) for (const [n, p] of c.pages.entries()) await p.screenshot({ path: process.env.PN_SHOTS + '/ng-' + tests.indexOf(t) + '-' + n + '.png' }).catch(() => {}); } clearTimeout(tm);
+    console.log((err ? 'NG ' : 'OK ') + t.name + ' (' + (Date.now() - a) + 'ms)' + (err ? '\n   ' + String(err.message).split('\n').slice(0, 14).join('\n   ') : '')); for (const x of c.ctxs) await x.close().catch(() => {}); } }));
   await browser.close(); s.close(); console.log(`\n${list.length - ng}/${list.length} 成功（${Math.round((Date.now() - t0) / 1000)}秒）`); process.exit(ng ? 1 : 0);
 })();

@@ -3,8 +3,8 @@
 //   個別の裏更新はしない（古い画面と新しい処理が混ざるのを防ぐ）。
 // - 版の名前（CACHE）は中身のハッシュ。`node tools/sw-version.js` で更新し、tests/unit が食い違いを検出する。
 // - activate：このアプリ（physicalnote-app-）の、いまの版以外のキャッシュをすべて消す。ほかのキャッシュや localStorage には触れない。
-// - 画面の自動再読み込みはしない（入力中の下書きを守る）。画面側が「新しい版があります」と知らせる。
-const CACHE = 'physicalnote-app-a6c37e602f60';
+// - 画面の自動再読み込みはしない（入力中の下書きを守る）。画面側が「新しい版があります」と知らせ、本人が押したら切り替える。
+const CACHE = 'physicalnote-app-b29526737a6f';
 const PRECACHE = [
   './',
   'app.css',
@@ -29,9 +29,12 @@ self.addEventListener('install', (e) => {
   e.waitUntil(
     caches
       .open(CACHE)
-      .then((c) => c.addAll(PRECACHE.map((u) => new Request(u, { cache: 'reload' }))))
-      .then(() => self.skipWaiting()),
+      .then((c) => c.addAll(PRECACHE.map((u) => new Request(u, { cache: 'reload' })))),
   );
+});
+// 切り替えるのは、本人が「更新」を押したときか、開いている画面がなくなったとき
+self.addEventListener('message', (e) => {
+  if (e.data === 'go') self.skipWaiting();
 });
 
 self.addEventListener('activate', (e) => {

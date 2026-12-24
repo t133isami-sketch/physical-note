@@ -1314,6 +1314,7 @@ if(!gExAuto&&gExIntent&&!PN_AUTH_CB){
 const SS_GAUTO='pn.app.gauto';
 function gToken(){
   const t=gCached();if(t)return Promise.resolve(t);
+  if(navigator.onLine===false)return Promise.reject(Object.assign(new Error('オフラインです'),{net:true})); // ログインの画面へ移ると、写しも見られなくなる
   let last=0;try{last=+sessionStorage.getItem(SS_GAUTO)||0;}catch(_){}
   if(gSheet&&Date.now()-last>120000){try{sessionStorage.setItem(SS_GAUTO,String(Date.now()));}catch(_){}return gRedirect('none');}
   const tap=navigator.userActivation?navigator.userActivation.isActive:false;
@@ -1421,7 +1422,7 @@ async function gEnsureTabs(id){
   // 作っている途中で通信が切れて、中身がまったくないタブ（見出しもない）には、ひな形を入れ直す。1つでも値があるタブには触れない
   const there=tpl.filter(t=>t.title in have);
   if(there.length){
-    const cur=await gGet(id,there.map(t=>[t.title,'A1:Z3']));
+    const cur=await gGet(id,there.map(t=>[t.title,'A1:Z']));
     there.forEach(t=>{if(!(cur[t.title]||[]).some(gFilled))list.push({t,sid:have[t.title],from:0});});
   }
   if(miss.length){
@@ -1537,6 +1538,8 @@ async function gRollYear(y){
   return n;
 }
 // 今年のファイルの記録を消す。先にファイルを丸ごとコピーしてバックアップを残す
+// 届いたかどうかが分からない失敗
+const gUnsure=e=>!!e&&!e.relogin&&!e.blocked&&(e.net||e.status===408||e.status===429||e.status>=500);
 async function gReset(withRecipes){
   if(gExLock())throw new Error('既存の記録シートを使う設定のため、リセットはしません');
   const main=await gEnsureSheet();
@@ -1547,7 +1550,12 @@ async function gReset(withRecipes){
   const [A,B]=await Promise.all([gGet(main,names),gGet(bk.id,names)]);
   if(cnt(A)!==cnt(B))throw new Error('バックアップの件数が元のシートと合わないため、記録は消していません');
   const tabs=G_REC.map(([t])=>t).concat(['監査ログ','テスト専用'],withRecipes?['レシピ','レシピ材料']:[]);
-  await gFetch('https://sheets.googleapis.com/v4/spreadsheets/'+main+'/values:batchClear',{method:'POST',body:JSON.stringify({ranges:tabs.map(t=>"'"+t+"'!A2:Z")})});
+  try{await gFetch('https://sheets.googleapis.com/v4/spreadsheets/'+main+'/values:batchClear',{method:'POST',body:JSON.stringify({ranges:tabs.map(t=>"'"+t+"'!A2:Z")})});}
+  catch(e){
+    if(!gUnsure(e))throw e;
+    const C=await gGet(main,names).catch(()=>null),left=C&&G_REC.reduce((a,[t])=>a+(C[t]||[]).filter(gFilled).length,0);
+    if(left!==0)throw Object.assign(new Error('記録を消せたか確かめられませんでした。記録シートを開いて確かめてください。消す前の内容はバックアップにあります'),{unsure:true});
+  }
 }
 // 1日分のまとめ。栄養は1件でも未入力があれば合計を出さない（null）
 function gDayRow(d,allM,allW,allT,done){
@@ -1571,17 +1579,23 @@ async function gRestore(bk){
   const [B,M]=await Promise.all([read(bk),read(main)]),reqs=[];let n=0;
   if(tabs.some(t=>B[t]&&!M[t]))throw new Error('今のシートのタブが足りないため、戻していません');
   const keep=c=>{if(!gHas(c))return {};const o={userEnteredValue:c.userEnteredValue},nf=c.userEnteredFormat&&c.userEnteredFormat.numberFormat;if(nf)o.userEnteredFormat={numberFormat:nf};return o;};
+  // 今ある有効な記録と重なるもの（同じ日の朝夜の体重／同じ日のオフと実施）は戻さない
+  let skip=0;const val=(t,r)=>teRowValues([...Array(G_REC_TABS[t].n)].map((_,i)=>r[i]||{}),G_REC_TABS[t].kind),cur={};
+  ['体重','トレーニング'].forEach(t=>{cur[t]=M[t]?M[t].rows.slice(1).filter(r=>recOn(r[G_REC_TABS[t].on])).map(r=>val(t,r)):[];});
+  const clash=(t,r)=>{if(!cur[t]||!recOn(r[G_REC_TABS[t].on]))return false;const v=val(t,r),k=gKey(v[1]);
+    return cur[t].some(x=>gKey(x[1])===k&&(t==='体重'?(String(x[2])||'朝')===(String(v[2])||'朝'):(x[2]==='オフ')!==(v[2]==='オフ')));};
   const want={};
   tabs.forEach(t=>{if(!B[t])return;const have=new Set(M[t].rows.slice(1).map(r=>key(t,r)));
-    const add=B[t].rows.slice(1).filter(r=>key(t,r)&&!have.has(key(t,r)));want[t]=add.map(r=>key(t,r));
+    const add=B[t].rows.slice(1).filter(r=>{if(!key(t,r)||have.has(key(t,r)))return false;if(clash(t,r)){skip++;return false;}return true;});want[t]=add.map(r=>key(t,r));
     if(!add.length)return;if(t!=='監査ログ')n+=add.length;
     reqs.push({appendCells:{sheetId:M[t].sheetId,rows:add.map(r=>({values:r.map(keep)})),fields:G_FIELDS}});});
-  if(!n)return 0;
+  if(!n)return {n,skip};
   reqs.push({appendCells:{sheetId:M['監査ログ'].sheetId,rows:[{values:[gCV('EV-RESTORE-'+gRand(8)),gDV(gSerialTime(jstText()),'t'),gCV('復元'),gCV('すべて'),gCV('バックアップ'),{},gCV(JSON.stringify({backup:bk,count:n})),gCV('アプリ'),gCV('成功')]}],fields:G_FIELDS}});
-  await gFetch(gSsBase(main)+':batchUpdate',{method:'POST',body:JSON.stringify({requests:reqs})});
-  const C=await read(main);
-  if(tabs.some(t=>want[t]&&(()=>{const have=new Set(C[t].rows.slice(1).map(r=>key(t,r)));return want[t].some(k=>!have.has(k));})()))throw new Error('戻したあとの確かめで、足りない記録がありました。もう一度押すと、足りない分だけ足します');
-  return n;
+  let lost=false;try{await gFetch(gSsBase(main)+':batchUpdate',{method:'POST',body:JSON.stringify({requests:reqs})});}catch(e){if(!gUnsure(e))throw e;lost=true;}
+  const NG=()=>Object.assign(new Error('戻せたか確かめられませんでした。少し待ってから、もう一度「ここから戻す」を押してください（足りない分だけ足します）'),{unsure:true});
+  let C;try{C=await read(main);}catch(_){throw NG();}
+  if(tabs.some(t=>want[t]&&(()=>{const have=new Set(C[t].rows.slice(1).map(r=>key(t,r)));return want[t].some(k=>!have.has(k));})()))throw lost?NG():new Error('戻したあとの確かめで、足りない記録がありました。もう一度押すと、足りない分だけ足します');
+  return {n,skip};
 }
 function gMonth(R,ym){
   const key=gKey;
@@ -1749,15 +1763,15 @@ document.getElementById('rsGo').addEventListener('click',async()=>{
   try{await gReset(document.getElementById('rsRecipe').checked);await gListFiles().catch(()=>{});mngReload();
     document.getElementById('rsBox').hidden=true;document.getElementById('rsBtn').hidden=false;document.getElementById('rsIn').value='';
     mngMsg('記録を消しました。消す前の内容は、下のバックアップに残っています。');}
-  catch(err){mngMsg('','リセットできませんでした（'+(err&&err.message||err)+'）');}
+  catch(err){if(err&&err.unsure)mngReload();mngMsg('',err&&err.unsure?err.message:'リセットできませんでした（'+(err&&err.message||err)+'）');}
   mngBusy=false;paintMng();
 });
 document.getElementById('mngBk').addEventListener('click',async e=>{
   const b=e.target.closest('button[data-restore]');if(!b||mngBusy)return;
   if(!confirm('このバックアップにあって、今のシートにない記録を戻します。今ある記録は変えません。戻しますか？'))return;
   mngBusy=true;b.disabled=true;mngMsg('記録を戻しています…（閉じずにお待ちください）');
-  try{const n=await gRestore(b.dataset.restore);mngReload();mngMsg(n?n+'件の記録を戻しました（読み戻して確かめました）。':'戻す記録はありませんでした。');}
-  catch(err){mngMsg('','戻せませんでした（'+(err&&err.message||err)+'）');}
+  try{const {n,skip}=await gRestore(b.dataset.restore);mngReload();mngMsg((n?n+'件の記録を戻しました（読み戻して確かめました）。':'戻す記録はありませんでした。')+(skip?'今ある記録と重なる'+skip+'件（同じ日の体重など）は戻していません。':''));}
+  catch(err){mngReload();mngMsg('',err&&err.unsure?err.message:'戻せませんでした（'+(err&&err.message||err)+'）');}
   mngBusy=false;paintMng();
 });
 // 日ごとの画面の上に出すお知らせ：前の年を見ているとき／前の年の記録が今年のファイルに残っているとき
@@ -1970,6 +1984,7 @@ function syncToday(d){
   if((wasThis||follow)&&!(gExBind&&gExBind.year!==+d.today.slice(0,4))){S.year=+d.today.slice(0,4);applyDate(follow?d.today:S.date);} // 前の年を見ているときはそのまま
   return true;
 }
+const kcalSum=ms=>(ms.every(m=>m.kcal!=null)?'合計 ':'分かる分 ')+fmt(ms.reduce((a,m)=>a+(m.kcal||0),0))+' kcal';
 function hasRecord(k){const d=S.cache[ymOf(k)];if(!d)return false;const r=d.days.find(x=>x.date===k);return !!(r&&(r.meals>0||r.am!=null||r.pm!=null||r.training));}
 function applyDate(k){S.date=clampDate(k);S.listYm=S.graphYm=ymOf(S.date);}
 // 見る年を切り替える。前の年は、今日と同じ月日から見はじめる
@@ -2085,7 +2100,7 @@ function paintList(){
   let html='';
   if(S.type==='選択日の食事'){
     const ms=d.meals.filter(m=>m.date===dk);const tot=ms.reduce((a,m)=>a+(m.kcal||0),0);
-    html=card(dayLabel(dk)+'の食事',ms.length?ms.map(mealItem).join(''):'<div class="empty">この日の食事はまだ記録されていません</div>',ms.length?'合計 '+fmt(tot)+' kcal':'');
+    html=card(dayLabel(dk)+'の食事',ms.length?ms.map(mealItem).join(''):'<div class="empty">この日の食事はまだ記録されていません</div>',ms.length?kcalSum(ms):'');
   }else if(S.type==='日別まとめ'){
     const rows=d.days.filter(r=>r.meals>0||r.am!=null||r.pm!=null||r.training).sort((a,b)=>byDate(a.date,b.date));
     html=card('日別まとめ',rows.length?rows.map(r=>`<div class="item"><div class="body"><b>${dayLabel(r.date)}</b>${r.done?' <span class="tag p">完了</span>':''}<small class="num">${r.kcal!=null?fmt(r.kcal)+' kcal ・P '+fmt(r.p)+' / F '+fmt(r.f)+' / C '+fmt(r.c):(r.meals?'食事'+r.meals+'件（栄養未確定あり）':'食事記録なし')}<br>体重 朝 ${r.am!=null?fmt1(r.am):'—'} ／ 夜 ${r.pm!=null?fmt1(r.pm):'—'}${r.training?'<br>トレーニング：'+esc(r.training):''}</small></div></div>`).join(''):none)
@@ -2093,7 +2108,7 @@ function paintList(){
   }else if(S.type==='食事'){
     const by={};d.meals.forEach(m=>(by[m.date]=by[m.date]||[]).push(m));
     const ks=Object.keys(by).sort(byDate);
-    html=ks.length?ks.map(k=>card(dayLabel(k),by[k].map(mealItem).join(''),'合計 '+fmt(by[k].reduce((a,m)=>a+(m.kcal||0),0))+' kcal')).join(''):card('食事',none);
+    html=ks.length?ks.map(k=>card(dayLabel(k),by[k].map(mealItem).join(''),kcalSum(by[k]))).join(''):card('食事',none);
   }else if(S.type==='朝夜体重'){
     const ws=d.weights.slice().sort((a,b)=>byDate(a.date,b.date)||(a.when==='朝'?-1:1));
     html=card('朝夜体重',ws.length?ws.map(w=>`<button type="button" class="item" data-wid="${esc(w.id||'')}"><span class="tag ${w.when==='朝'?'p':''}">${esc(w.when)}</span><div class="body">${dayLabel(w.date)}${w.note?'<small>'+esc(w.note)+'</small>':''}</div><span class="k num">${fmt1(w.kg)} kg</span></button>`).join(''):none,'目標 '+fmt1(d.settings.weight)+' kg');
@@ -2493,9 +2508,10 @@ async function teSave(){
   if(!DEMO&&!gDest()){msg('この表示では編集できません');return;}
   const start=te$('teStart').value,end=te$('teEnd').value;
   const part=te$('tePart').value.trim(),memo=te$('teMemo').value.trim();
-  if((start&&!end)||(!start&&end)){msg('開始時刻と終了時刻は両方入れてください');return;}
+  const was=JSON.parse(teSnap),timed=start!==was[0]||end!==was[1]; // 時刻は、本人が変えたときだけ確かめて書く
+  if(timed&&((start&&!end)||(!start&&end))){msg('開始時刻と終了時刻は両方入れてください');return;}
   let minutes=t.minutes;
-  if(start&&end){
+  if(timed&&start&&end){
     const a=start.split(':'),b=end.split(':');
     minutes=((+b[0])*60+(+b[1]))-((+a[0])*60+(+a[1]));
     if(minutes<0)minutes+=1440; // 日付をまたいだトレーニング
@@ -2526,21 +2542,21 @@ async function teSave(){
   try{
     const r=await recWrite({tab:G_TR_TAB,op:'変更',id:t.id,date:t.date,label:'トレーニング（'+dayLabel(t.date)+'）の訂正',same:v=>teSame(v,t),
       edit:v=>{v[3]=part;v[7]=memo;if(newDetail!=null){v[12]=totalSets;v[13]=newDetail;}
-        if(start){v[6]=start;v[4]=minutes;v[5]=minutes/60;}else if(t.start)v[6]='';}});
+        if(timed&&start){v[6]=start;v[4]=minutes;v[5]=minutes/60;}else if(timed)v[6]='';}});
     teDropDraft();
     if(r.kind==='saved'){teClose();toast('訂正を保存しました');}else msg(r.message);
   }finally{btn.disabled=false;}
 }
 // 開いたときの内容とシートの行が同じか（別の端末やMuseで変わっていたら書かない）
-const teSame=(v,t)=>v[1]===t.date&&String(v[13])===(t.detail||'')&&String(v[3])===(t.part||'')&&String(v[7])===(t.memo||'')&&(typeof v[6]!=='string'||v[6].slice(0,5)===(t.start||''));
+const teSame=(v,t)=>gKey(v[1])===t.date&&String(v[13])===(t.detail||'')&&String(v[3])===(t.part||'')&&String(v[7])===(t.memo||'')&&(typeof v[6]!=='string'||v[6].slice(0,5)===(t.start||''));
 const SS_TE='pn.app.tedraft';
-function teKeepDraft(){try{sessionStorage.setItem(SS_TE,JSON.stringify({dest:gDest().id,t:teCur,ex:teEx,f:['teStart','teEnd','tePart','teMemo'].map(i=>te$(i).value)}));}catch(_){}}
+function teKeepDraft(){if(window.pnLoggedOut)return;try{sessionStorage.setItem(SS_TE,JSON.stringify({dest:gDest().id,snap:teSnap,t:teCur,ex:teEx,f:['teStart','teEnd','tePart','teMemo'].map(i=>te$(i).value)}));}catch(_){}}
 function teDropDraft(){try{sessionStorage.removeItem(SS_TE);}catch(_){}}
 function teResume(){
   let o=null;try{o=JSON.parse(sessionStorage.getItem(SS_TE)||'null');}catch(_){}teDropDraft();
   if(!o||!o.t||!gDest()||gDest().id!==o.dest)return;
-  teList=[o.t];teOpen(0);teEx=o.ex;['teStart','teEnd','tePart','teMemo'].forEach((i,n)=>{te$(i).value=o.f[n];});teRenderSets();
-  te$('teMsg').textContent='ログインを更新しました。もう一度「保存する」を押してください';
+  teList=[o.t];teOpen(0);teEx=o.ex;['teStart','teEnd','tePart','teMemo'].forEach((i,n)=>{te$(i).value=o.f[n];});if(o.snap)teSnap=o.snap;teRenderSets();
+  te$('teMsg').textContent=gCached()?'ログインを更新しました。もう一度「保存する」を押してください':'ログインを更新できませんでした。直した内容は残っています';
 }
 // 保存済みの記録を取り消す。行は消さず「有効」を FALSE にし、監査ログに前後を残す（設定の「取り消した記録」から戻せる）
 async function teDelete(){

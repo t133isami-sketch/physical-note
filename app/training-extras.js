@@ -44,18 +44,20 @@
     var yms = Object.keys(S.cache), sig = url + yms.map(function (y) { return y + ':' + ((S.raw[y] || '').length); }).join();
     if (sig === histSig) return;
     var key = 'pn.app.training.history.v2:' + url, h = readJson(key), items = h && h.v === 1 && h.items && typeof h.items === 'object' ? h.items : {}, ch = false;
+    var latest = {};
     yms.forEach(function (ym) {
       (S.cache[ym] && S.cache[ym].training || []).forEach(function (t) {
         if (t.kind === 'オフ' || !/^\d{4}-\d{2}-\d{2}$/.test(t.date)) return;
         var ex = t.detail && trParse(t.detail); if (!ex) return;
         ex.forEach(function (e) {
-          var name = norm(e.name), old = items[name];
-          if (!name || name.length > 200 || (old && old.date >= t.date)) return;
-          var sets = toSets(e); if (!sets.length) return;
-          items[name] = { date: t.date, name: name, kind: e.kind === '自重' ? 'bodyweight' : 'normal', mode: e.mode === '時間制' ? 'time' : 'reps', sets: sets }; ch = true;
+          var name = norm(e.name), old = latest[name]; if (!name || name.length > 200 || (old && old.date > t.date)) return;
+          var sets = toSets(e); if (sets.length) latest[name] = { date: t.date, name: name, kind: e.kind === '自重' ? 'bodyweight' : 'normal', mode: e.mode === '時間制' ? 'time' : 'reps', sets: sets };
         });
       });
     });
+    // 読み込んだ月の「前回」は、いまシートにある記録に合わせる（訂正・取消が反映されるように）。読み込んでいない月のものは残す
+    Object.keys(items).forEach(function (n) { var o = items[n]; if (o && S.cache[String(o.date).slice(0, 7)] && !latest[n]) { delete items[n]; ch = true; } });
+    Object.keys(latest).forEach(function (n) { var o = items[n], l = latest[n]; if (o && o.date > l.date && !S.cache[o.date.slice(0, 7)]) return; if (JSON.stringify(o) !== JSON.stringify(l)) { items[n] = l; ch = true; } });
     if (ch) {
       var a = Object.keys(items).map(function (k) { return items[k]; }).sort(function (x, y) { return x.date < y.date ? 1 : -1; }).slice(0, 300), o = {};
       a.forEach(function (x) { o[norm(x.name)] = x; });
