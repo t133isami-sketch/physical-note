@@ -1462,6 +1462,7 @@ const gTidy=out=>{Object.keys(out).forEach(k=>{out[k]=out[k].filter(gFilled);});
 // 1年分は1回読んで少しの間使い回す（となりの月をまとめて読むため）
 let gRowsC={};
 const gArch=new Map(); // 年別ファイルに移した記録（記録ID→年）。表示はできるが、アプリからは直せない
+const gBoth=new Set(); // 年の移動が途中で止まり、両方のファイルにある記録ID
 function gRows(y){
   y=+y||gThisYear();
   const c=gRowsC[y];if(c&&Date.now()-c.at<60000)return c.p;
@@ -1476,8 +1477,13 @@ function gRows(y){
     // 前の年：年別ファイルを読み、今年のファイルにまだ残っているその年の行も足す（同じ行は二重にしない）
     if(gExLock()||!gYears[y])return main;
     const R=gTidy(await gGet(gYears[y],G_ALL));
-    {const has=new Set(),ids=(X,f)=>G_REC.forEach(([t])=>(X[t]||[]).forEach(r=>{if(r&&r[0])f(String(r[0]));}));ids(main,k=>{has.add(k);gArch.delete(k);});ids(R,k=>{if(!has.has(k))gArch.set(k,+y);});}
-    G_REC.forEach(([t])=>{const have=new Set((R[t]||[]).map(gSig));R[t]=(R[t]||[]).concat((main[t]||[]).filter(r=>!have.has(gSig(r))));});
+    // 同じ記録IDが両方にあれば、今年のファイルの行だけを出す（1件を2件に見せない）
+    G_REC.forEach(([t])=>{
+      const m=main[t]||[],id=r=>G_REC_TABS[t]&&r&&r[0]?String(r[0]):'',mine=new Set(m.map(id).filter(Boolean)),have=new Set();
+      const keep=(R[t]||[]).filter(r=>{const k=id(r);if(k&&mine.has(k)){gBoth.add(k);return false;}if(k){gArch.set(k,+y);gBoth.delete(k);}have.add(gSig(r));return true;});
+      mine.forEach(k=>gArch.delete(k));
+      R[t]=keep.concat(m.filter(r=>!have.has(gSig(r))));
+    });
     return R;
   })().catch(e=>{delete gRowsC[y];throw e;});
   gRowsC[y]={p,at:Date.now()};
@@ -1527,6 +1533,10 @@ async function gRollYear(y){
   }else{
     // あとから書かれたその年の行：年別ファイルの下に書き足す（読んだ値をそのまま書く）
     const [A,M]=await Promise.all([gRaw(arch),gRaw(main)]);
+    // 同じ記録IDで内容が違う行は、どちらが正しいか決められないので移さない
+    let ng=0;G_REC.forEach(([t,cols])=>{if(!G_REC_TABS[t])return;const at=new Map((A[t]||[]).filter(r=>gFilled(r)&&r[0]).map(r=>[String(r[0]),gSig(r)]));
+      (M[t]||[]).forEach(r=>{if(gFilled(r)&&gRowYear(cols,r)===y&&at.has(String(r[0]))&&at.get(String(r[0]))!==gSig(r))ng++;});});
+    if(ng)throw new Error('同じ記録IDで内容の違う行が'+ng+'件あります。今年のシートと'+y+'年のシートを見比べ、いらない方の行を消してから、もう一度移してください');
     for(const [t,cols] of G_REC){
       const have=new Set((A[t]||[]).filter(gFilled).map(gSig));
       const add=(M[t]||[]).filter(r=>gFilled(r)&&gRowYear(cols,r)===y&&!have.has(gSig(r)));
@@ -1536,7 +1546,7 @@ async function gRollYear(y){
   const [A,M]=await Promise.all([gRaw(arch),gRaw(main)]),del={};let n=0;
   G_REC.forEach(([t,cols])=>{const have=new Set((A[t]||[]).filter(gFilled).map(gSig));del[t]=[];
     (M[t]||[]).forEach((r,i)=>{if(gFilled(r)&&gRowYear(cols,r)===y&&have.has(gSig(r))){del[t].push(i);n++;}});});
-  await gDeleteRows(main,del);
+  await gDeleteRows(main,del);gBoth.clear();
   return n;
 }
 // 今年のファイルの記録を消す。先にファイルを丸ごとコピーしてバックアップを残す
@@ -2137,7 +2147,7 @@ function trainDayHtml(t,i){
       +e.sets.map((x,i)=>'<li><span>'+esc(trCompactSet(e,x,i))+'</span></li>').join('')+'</ul></div>').join('')
       :(t.detail?'<p class="trdetail">'+esc(t.detail)+'</p>':''))
     +(t.memo?'<p class="trmemo">'+esc(t.memo)+'</p>':'')
-    +'<div class="tredit-row"><button type="button" class="tredit-open" data-tedit="'+i+'">編集</button></div>'
+    +'<div class="tredit-row"><button type="button" class="tredit-open" data-tedit="'+i+'" data-tid="'+esc(String(t.id||''))+'">編集</button></div>'
     +'</div>';
 }
 // ---------- トレーニング記録の表示（ここから） ----------
@@ -2324,8 +2334,8 @@ const te$=id=>document.getElementById(id);
 const teNum=c=>gHas(c)&&typeof c.userEnteredValue.numberValue==='number'?c.userEnteredValue.numberValue:null;
 function teAddMin(hm,min){const p=String(hm).split(':');const s=(+p[0])*60+(+p[1])+min;return pad(Math.floor(s/60)%24)+':'+pad(s%60);}
 let teDelArm=false;
-function teOpen(i){
-  const t=teList[i];if(!t||teBusy)return;teCur=t;
+function teOpen(t){ // t＝記録そのもの。画面の一覧（teList）は置き換えない
+  if(!t||teBusy)return;teCur=t;
   teDelArm=false;const db=te$('teDelete');db.classList.remove('armed');db.textContent='この記録を取り消す';
   te$('teDate').textContent=dayLabel(t.date)+' ・ '+(t.kind||'トレーニング');
   te$('teStart').value=t.start||'';
@@ -2469,14 +2479,14 @@ window.pnAppendToDay=async function(date){
   recs.sort((a,b)=>String(a.start||'').localeCompare(String(b.start||'')));
   const t=recs[recs.length-1]; // 開始時刻が最も遅い記録（同じ日に複数あるとき）
   if(recHold(t.id))return {ok:false,msg:'この記録は、いまここでは直せません'};
-  teList=[t];teOpen(0);
+  teOpen(t);
   if(!teEx)return {ok:false,msg:'この記録は内訳の形式が違うため、ここでは追加できません',opened:true};
   const ax=te$('teSets').querySelector('.te-add-ex');if(ax)ax.click();
   return {ok:true,count:recs.length};
 };
 document.addEventListener('click',e=>{
   const b=e.target&&e.target.closest?e.target.closest('[data-tedit]'):null;
-  if(b){const t=teList[+b.dataset.tedit];if(t&&!recHold(t.id))teOpen(+b.dataset.tedit);return;}
+  if(b){const t=teList[+b.dataset.tedit];if(!t||String(t.id||'')!==b.dataset.tid){paintAll();return;}if(!recHold(t.id))teOpen(t);return;}
   if(!e.target||!e.target.id)return;
   if(e.target.id==='teCancel'||e.target.id==='trEdit')teAsk();
   else if(e.target.id==='teSave')teSave();
@@ -2568,7 +2578,7 @@ function teResume(){
 // 直しかけの内容で編集画面を開く（ログインの更新から戻ったとき・届いていなかった訂正の控えから）
 function teRestore(o,note){
   if(!o||!o.t||!gDest()||gDest().id!==o.dest)return;
-  teList=[o.t];teOpen(0);teEx=o.ex;['teStart','teEnd','tePart','teMemo'].forEach((i,n)=>{te$(i).value=o.f[n];});if(o.snap)teSnap=o.snap;teRenderSets();
+  teOpen(o.t);teEx=o.ex;['teStart','teEnd','tePart','teMemo'].forEach((i,n)=>{te$(i).value=o.f[n];});if(o.snap)teSnap=o.snap;teRenderSets();
   te$('teMsg').textContent=note?note:!o.auth?'直しかけの内容です':gCached()?'ログインを更新しました。もう一度「保存する」を押してください':'ログインを更新できませんでした。直した内容は残っています';
 }
 // 保存済みの記録を取り消す。行は消さず「有効」を FALSE にし、監査ログに前後を残す（設定の「取り消した記録」から戻せる）

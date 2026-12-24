@@ -31,7 +31,7 @@ function draftLoad(slot){try{const d=JSON.parse(enStore.getItem(enSlotKey(slot))
 // その入力の下書きだけを消す（同じ記録IDのときだけ）
 function draftDrop(x){if(!x)return;try{const d=JSON.parse(enStore.getItem(enSlotKey(x.slot))||'null');if(!d||d.id===x.id)enStore.removeItem(enSlotKey(x.slot));}catch(_){}}
 // 追加を送りはじめたら、入力は控えだけが持つ（下書きにも残すと、届いた記録と同じIDでもう一度入力させてしまう）
-function draftSent(id){try{['meal','weight','form'].forEach(s=>{const d=JSON.parse(enStore.getItem(enSlotKey(s))||'null');if(d&&d.id===id)enStore.removeItem(enSlotKey(s));});}catch(_){}}
+function draftSent(id){try{['meal','weight','form','pend:'+id].forEach(s=>{const d=JSON.parse(enStore.getItem(enSlotKey(s))||'null');if(d&&d.id===id)enStore.removeItem(enSlotKey(s));});}catch(_){}}
 // 訂正が届いていたと分かったら、同じ内容の直しかけを消す
 function draftSettled(p){
   const d=p.op==='変更'&&draftLoad('edit:'+p.id),a=p.after||[];if(!d)return;
@@ -73,7 +73,7 @@ function openEntry(type,o){
   if(d&&!o.resume&&!o.item&&(d.v.date!==day||(o.when&&d.v.when!==o.when))&&!confirm(dayLabel(d.v.date)+(type==='weight'?' '+d.v.when:'')+'の書きかけがあります。続きから入力しますか？\n（キャンセルすると書きかけを消し、'+dayLabel(day)+(o.when?' '+o.when:'')+'の入力を新しく始めます）')){draftDrop({slot:d.slot,id:d.id});d=null;}
   if(!d&&!o.item&&!o.form&&!enYearAsk())return;
   const use=o.form||d;
-  if(use)en={type,slot:use.slot||(o.form?'form':type),pend:o.pend||use.pend||null,id:use.id,edit:use.edit||null,v:Object.assign({},use.v),picks:(use.picks||[]).slice(),touched:Object.assign({},use.touched)};
+  if(use)en={type,slot:use.slot||(o.pend?'pend:'+o.pend.id:o.form?'form':type),pend:o.pend||use.pend||null,id:use.id,edit:use.edit||null,v:Object.assign({},use.v),picks:(use.picks||[]).slice(),touched:Object.assign({},use.touched)};
   else if(type==='meal'){
     const m=o.item;
     en={type,slot:m?'edit:'+m.id:type,id:m?m.id:recId('食事',day),edit:m||null,picks:[],touched:{},v:m?{date:m.date,time:m.time||'',kind:m.kind,content:m.content,status:m.status,kcal:'',p:'',f:'',c:''}
@@ -291,7 +291,7 @@ async function entrySave(){
     en=null;enDlg().close();show('day');toast(r.message,null,null,9000);return;
   }
   if(r.idHit&&!cur.edit&&confirm('すでに「'+r.idHit+'」が保存されています。別の記録として、もう1件追加しますか？\n（直したいときはキャンセルして、その記録を開いてください）')){
-    draftDrop(cur);if(cur.pend){pendDrop(cur.pend.ev);cur.pend=null;const d=draftLoad(cur.type);if(!d||d.id===cur.id)cur.slot=cur.type;} // 別の書きかけがあれば、それを上書きしない
+    draftDrop(cur);if(cur.pend){pendDrop(cur.pend.ev);cur.pend=null;const d=draftLoad(cur.type);cur.slot=!d||d.id===cur.id?cur.type:'form';} // 別の書きかけがあれば、それを上書きしない
     cur.id=recId(cur.type==='meal'?'食事':'体重',v.date);return entrySave();
   }
   if(had)pendAdd(cur.pend); // 送れなかったので、控えに戻す

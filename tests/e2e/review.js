@@ -252,4 +252,28 @@ module.exports = L => {
     await page.click('[data-meal="ML-OLD"]'); assert.equal(await page.locator('#entryDlg').isVisible(), false); await until(async () => /シートに移してあります/.test(await toast(page))); await page.click('[data-tedit]'); assert.equal(await page.locator('#trEdit').isVisible(), false);
     await page.click('[data-meal="ML-NEW"]'); await page.fill('[data-nut="kcal"]', '555'); await page.click('#enSave'); await saved(page, /訂正を保存/); assert.equal(val(g, id, '食事')[0][5], 555);
   });
+
+  // ---------- 6回目の検査（X-xx） ----------
+  test('X-01 控え・ログイン復帰で別の日の筋トレを開いて閉じても、「編集」は画面の日の記録を開く', async c => {
+    const mm = T.slice(0, 7), PD = mm + (T.slice(8) === '01' ? '-01' : '-' + String(+T.slice(8) - 1).padStart(2, '0')); if (PD === T) return;
+    const { g, id, page } = await app(c, 'bind', { 'トレーニング': [train('TR-P', PD), train('TR-T', T)] }), u = page.url(); page.on('dialog', d => d.accept()); const today = async () => { await page.click('#teCancel'); await page.click('[data-tedit]'); assert.equal(await page.evaluate(() => teCur.id), 'TR-T'); await page.click('#teCancel'); };
+    const prev = async () => { await page.click('#prevDay'); await wait(500); await page.click('[data-tedit]'); assert.equal(await page.evaluate(() => teCur.id), 'TR-P'); await page.fill('#teMemo', 'きのう'); };
+    await prev(); g.failNext(isPost, 'abort'); await page.click('#teSave'); await until(() => page.locator('#pendBar').isVisible()); await page.click('#goToday'); await wait(500); await page.click('[data-pcheck]'); await until(() => page.locator('#trEdit').isVisible()); assert.equal(await page.evaluate(() => teCur.id), 'TR-P'); await today();
+    await prev(); await page.reload(); await until(() => page.locator('#trEdit').isVisible()); assert.equal(await page.evaluate(() => teCur.id), 'TR-P'); await today();
+    await page.evaluate(d => pnAppendToDay(d), PD); await until(() => page.locator('#trEdit').isVisible()); assert.equal(await page.evaluate(() => teCur.id), 'TR-P'); await today();
+    await page.click('[data-tedit]'); await page.fill('#teMemo', '今日'); await page.click('#teSave'); await saved(page, /訂正を保存/); assert.deepEqual(val(g, id, 'トレーニング').map(r => [r[0], r[7]]), [['TR-P', ''], ['TR-T', '今日']]);
+  });
+  test('X-02 年の移動が途中のとき、1件を2件に見せず、内容が違えば移さない', async c => {
+    const PD = (Y - 1) + '-06-10', g = new FakeGoogle(), id = g.addNote('Physical Note 記録シート', TPL()), old = g.addNote('前年', TPL(), { appProperties: { pnKind: 'year', pnYear: String(Y - 1) } }); for (const f of [id, old]) g.tab(f, '食事').rows.push(meal('ML-B', PD).map(v => g.cell(v, true)));
+    const { page } = await app(c, 'managed', {}, { g, id }); await page.evaluate(async d => { await gListFiles(); setYear(+d.slice(0, 4)); applyDate(d); await fetchMonth(ymOf(d)); paintAll(); }, PD); await until(() => page.locator('[data-meal="ML-B"]').count()); assert.equal(await page.locator('[data-meal="ML-B"]').count(), 1);
+    await page.click('[data-meal="ML-B"]'); assert.equal(await page.locator('#entryDlg').isVisible(), false); await until(async () => /移動が途中/.test(await toast(page)));
+    const ref = g.tab(id, '食事').rows[1], keep = ref[5]; ref[5] = g.cell(555); const e = await page.evaluate(y => gRollYear(y).then(() => '', e => e.message), Y - 1); assert.match(e, /内容の違う行が1件/); assert.equal(val(g, id, '食事').length, 1); assert.equal(val(g, old, '食事').length, 1);
+    ref[5] = keep; assert.equal(await page.evaluate(y => gRollYear(y), Y - 1), 1); assert.equal(val(g, id, '食事').length, 0); assert.equal(val(g, old, '食事').length, 1);
+  });
+  test('X-03/04 筋トレの控えを消すときは内容も消えると伝える。控えの復帰が、残っている別の入力を消さない', async c => {
+    const a = await app(c, 'bind', { 'トレーニング': [train('TR-1', T)] }), q = []; a.page.on('dialog', d => { q.push(d.message()); d.dismiss(); }); a.g.failNext(isPost, 'abort'); await a.page.click('[data-tedit]'); await a.page.fill('#teMemo', 'x'); await a.page.click('#teSave'); await until(() => a.page.locator('#pendBar').isVisible()); await a.page.click('[data-pcheck]'); await until(() => q.length === 2); assert.match(q[1], /直した内容を消しますか/); assert.equal(await a.page.locator('#pendBar').isVisible(), true);
+    const { g, page } = await app(c), u = page.url(); page.on('dialog', d => d.accept()); await page.evaluate(() => { openEntry('meal'); en.v.content = '残っている入力'; en.slot = 'form'; draftSave(); en.v.content = ''; en.slot = 'meal'; closeEntry(); });
+    g.failNext(isPost, 'abort'); await addWeight(page, 65); await until(() => page.locator('#pendBar').isVisible()); await page.click('[data-pcheck]'); await until(() => page.locator('#entryDlg').isVisible()); await page.evaluate(() => localStorage.setItem('pn.app.gtok', JSON.stringify({ t: 'x', exp: 1 }))); await page.click('#enSave'); await wait(1000);
+    await page.goto(u).catch(() => {}); await page.evaluate(t => localStorage.setItem('pn.app.gtok', JSON.stringify({ t, exp: Date.now() + 3e6 })), g.token); await until(() => page.locator('#entryDlg').isVisible()); assert.equal(await page.inputValue('#enKg'), '65'); await page.click('#enSave'); await saved(page); await page.click('[data-add="meal"]'); assert.equal(await page.inputValue('#enContent'), '残っている入力');
+  });
 };

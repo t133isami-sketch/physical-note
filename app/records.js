@@ -223,6 +223,7 @@ function recUndoToast(msg,tab,id,date){toast(msg,'元に戻す',async()=>{const 
 function recHold(id){
   if(DEMO)return false;
   if(pendAll().some(p=>p.id===id&&p.op==='変更')){toast('前の訂正が保存できたか未確認です。先に「確かめる」を押してください',null,null,6000);return true;}
+  if(gBoth.has(id)){toast('前の年の記録の移動が途中です。先に「記録シート」から移動を終えてください',null,null,6000);return true;}
   const y=gArch.get(id);if(!y||!gYears[y])return false;
   toast('この記録は'+y+'年のシートに移してあります。直すときはシートで','シートを開く',()=>window.open('https://docs.google.com/spreadsheets/d/'+gYears[y]+'/edit','_blank','noopener'));return true;
 }
@@ -242,7 +243,7 @@ document.addEventListener('click',async e=>{
       else if(confirm('この入力を消しますか？\n'+p.label+'\n（キャンセルすると、残しておきます）')){pendDrop(p.ev);paintPend();}}
     else if(p.op==='変更'&&p.tab===G_TR_TAB&&p.form&&confirm(r.message+'。直した内容を開いて、もう一度保存しますか？')){pendDrop(p.ev);paintPend();teRestore(p.form,'もう一度「保存する」を押してください');}
     else if(p.op==='変更'&&draftLoad('edit:'+p.id)&&confirm(r.message+'。直した内容を開いて、もう一度保存しますか？')){const d=draftLoad('edit:'+p.id);pendDrop(p.ev);paintPend();openEntry(d.type,{resume:d,again:true});}
-    else if(confirm(r.message+'。この知らせを消しますか？（もう一度行うときは、記録を開いて操作してください）')){pendDrop(p.ev);paintPend();}
+    else if(confirm(r.message+(p.form&&p.tab===G_TR_TAB?'。この知らせと、直した内容を消しますか？':'。この知らせを消しますか？（もう一度行うときは、記録を開いて操作してください）'))){pendDrop(p.ev);paintPend();}
   }else if(r.kind==='conflict'){if(confirm(r.message+'。この知らせを消しますか？')){pendDrop(p.ev);paintPend();}}
   else if(p&&p.sid!==(gDest()||{}).id){if(confirm(r.message+'。この知らせを消しますか？')){pendDrop(p.ev);paintPend();}}
   else toast(r.message,null,null,6000);

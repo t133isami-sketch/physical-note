@@ -52,6 +52,30 @@ node tests/e2e/sw.js
 
 最初の1つを忘れると、利用者の端末に新しい版が届かない（単体テストが検出する）。E2Eは疑似Googleを使い、本物のGoogleにはつながない。画面が変わったら `node tools/use-shots.js start/img` で使い方の画像を撮り直す（要 `python3 -m http.server 8123`）。
 
+## 証拠
+
+- 起点の失敗と今の成功：`docs/CHECKLIST.md` の3節。再現は次のとおり（1つ目が起点、2つ目が今）。
+
+```bash
+mkdir -p /tmp/old && git archive 7fe6adb | tar -x -C /tmp/old && PN_ROOT=/tmp/old node tests/e2e/before-after.js
+```
+```bash
+node tests/e2e/before-after.js
+```
+
+- 独立した検査：実装とは別の担当が操作して不具合を探し、直して再検査した。見つかったものと直し方は `docs/CHECKLIST.md` の4節（R・S・U・V・W・X）、回帰テストは `tests/e2e/review.js`。
+- 2026-12-25 時点のテスト数：画面操作101、単体133、RM計算5,422、オフライン・更新5。
+- どれも疑似GoogleとPCのブラウザ（スマホ幅）での結果。**実際のGoogleと実機では確かめていない。**
+
+## 入力が失われないための置き場
+
+| 状態 | 置き場 |
+|---|---|
+| 食事・体重の書きかけ | `pn.app.entry.v1:meal`／`:weight`（保存先ごと） |
+| 食事・体重の直しかけ | `pn.app.entry.v1:edit:記録ID` |
+| 筋トレの直しかけ | `sessionStorage` の `pn.app.tedraft` |
+| 送ったが結果が不明 | `pn.app.pending.v1`（控え）。入力の内容も持ち、「確かめる」から開き直せる |
+
 ## 残っている制約
 
 - Sheets API に排他更新がない。読み取りと書き込みの間に別端末が行を動かすと、読み戻しで検知して知らせるが、防ぐことはできない。
