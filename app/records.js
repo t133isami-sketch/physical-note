@@ -74,8 +74,11 @@ async function recWriteLocked(o,ds,sp){
   let s;
   // 訂正は行の位置で書くので、先に印を見てから行を読む（逆だと、読んだ後に移動が終わったのを見落とす）。
   // 印を見てから送るまでを12秒に限り、移動する側は印を付けて20秒待ってから行を消すので、すれ違わない。別の端末が年の移動で行を消しているあいだは保存しない
-  const t0=performance.now();
-  try{if(o.op!=='追加'&&gLockOf(await gMeta(ds.id)).busy)return ng('別の端末で前の年の記録を移しているため、保存していません。終わってからもう一度保存してください');
+  const took=gSince();
+  try{
+    const lk=o.op==='追加'?{}:gLockOf(await gMeta(ds.id));if(lk.busy)return ng('別の端末で記録の移動・リセット・復元をしているため、保存していません。終わってからもう一度保存してください');
+    // 古い印は先に消す。止まっていた端末が後から動き出しても、行の削除は送信ごと失敗する
+    if(lk.id!=null&&ds.own)await gFetch(gSsBase(ds.id)+':batchUpdate',{method:'POST',body:JSON.stringify({requests:[{deleteSheet:{sheetId:lk.id}}]})});
     s=await recRead(ds.id,o.tab);}catch(e){return ng('シートを読めなかったため、保存していません（'+(e&&e.message||'通信を確かめてください')+'）');}
   const bad=recIssue(s,o.tab);if(bad)return ng(bad);
   const hits=[];s.rows.forEach((r,i)=>{if(i&&gStrOf(r[0])===o.id)hits.push(i);});
@@ -110,7 +113,7 @@ async function recWriteLocked(o,ds,sp){
     want=after.map((v,i)=>i===sp.upd?gDV(gSerialTime(now),'t'):v===before[i]?teKeepCell(old[i]):sp.kind[i]==='d'?gDV(gSerialDate(v),'d'):gCV(v));
     first={updateCells:{range:{sheetId:s.sheet,startRowIndex:idx,endRowIndex:idx+1,startColumnIndex:0,endColumnIndex:sp.n},rows:[{values:want}],fields:G_FIELDS}};
   }
-  if(!add&&performance.now()-t0>12000)return ng('通信に時間がかかったため、保存していません。もう一度保存してください');
+  if(!add&&took()>12000)return ng('通信に時間がかかったため、保存していません。もう一度保存してください');
   const ev=add?'EV-'+o.id:'EV-EDIT-'+gRand(12);
   return recSend({o,ds,s,ev,first,before,after,now,verify:async()=>recVerify(ds.id,o.tab,o.id,ev,after)});
 }

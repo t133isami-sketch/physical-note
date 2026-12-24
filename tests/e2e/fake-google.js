@@ -106,7 +106,7 @@ class FakeGoogle {
       this.log.push({ method, url: decodeURIComponent(url), body });
       if (this.delay) await new Promise(z => setTimeout(z, this.delay));
       if (!/oauth2/.test(url) && r.headers().authorization !== 'Bearer ' + this.token) return route.fulfill({ status: 401, headers: H, body: '{}' });
-      const i = this.fail.findIndex(x => x.match(method, url));
+      const i = this.fail.findIndex(x => x.match(method, url, body));
       const fl = i >= 0 ? this.fail.splice(i, 1)[0] : null;
       if (fl && fl.mode === 'status') return route.fulfill({ status: fl.status, headers: H, body: '{}' });
       if (fl && fl.mode === 'abort') return route.abort('failed');

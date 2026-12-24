@@ -1526,14 +1526,20 @@ function gLockOf(meta){
   let mine='';try{mine=localStorage.getItem(LS_LOCK)||'';}catch(_){}
   return {id:x.sheetId,busy:String(x.sheetId)!==mine&&Math.abs(Date.now()/1000-x.sheetId)<600};
 }
+// たった時間（ミリ秒）。端末が眠っているあいだ止まる時計があるので、2つの時計の大きい方を使う
+function gSince(){const p=performance.now(),d=Date.now();return ()=>Math.max(performance.now()-p,Math.abs(Date.now()-d));}
 async function gRollYear(y){
   if(gExLock())throw new Error('既存の記録シートを使う設定のため、年の切り替えはしません');
-  const main=await gEnsureSheet(),locks=gTrLocks();
-  if(!locks)throw new Error('このブラウザーでは同時の保存を防げないため、移していません');
-  return locks.request('pn-bridge-save:'+main,{mode:'exclusive'},()=>gRollLocked(y,main)); // 同じ端末の保存・移動とは順番に
+  return gAlone((main,meta,lock,done)=>gRollMove(y,main,meta,lock,done));
 }
-async function gRollLocked(y,main){
-  const busy=()=>Object.assign(new Error('別の端末で移しています。終わるのを待ってください（途中で止まっているときは、10分ほどたってから押してください）'),{diff:true});
+// 年の移動・リセット・復元は、シートの印を付けて1台だけで行う。同じ端末の保存とは順番に
+async function gAlone(f){
+  const main=await gEnsureSheet(),locks=gTrLocks();
+  if(!locks)throw new Error('このブラウザーでは同時の保存を防げないため、行っていません');
+  return locks.request('pn-bridge-save:'+main,{mode:'exclusive'},()=>gAloneLocked(main,f));
+}
+async function gAloneLocked(main,f){
+  const busy=()=>Object.assign(new Error('別の端末で記録の移動・リセット・復元をしています。終わるのを待ってください（途中で止まっているときは、10分ほどたってから押してください）'),{diff:true});
   const meta=await gMeta(main),old=gLockOf(meta);if(old.busy)throw busy();
   let lock=Math.floor(Date.now()/1000);if(lock===old.id)lock++;
   try{localStorage.setItem(LS_LOCK,String(lock));}catch(_){}
@@ -1546,15 +1552,16 @@ async function gRollLocked(y,main){
       held=false;try{localStorage.removeItem(LS_LOCK);}catch(_){}
       if(gLockOf(await gMeta(main)).id!=null)throw busy();throw e;
     }
-    const n=await gRollMove(y,main,meta,lock,()=>{held=false;});
-    return n;
+    return await f(main,meta,lock,()=>{held=false;});
   }finally{
     if(held)await send([{deleteSheet:{sheetId:lock}}]).catch(()=>{});
   }
 }
 // y年の記録を、今年のファイルから年別ファイルへ移す。年別ファイルに入ったのを読み直して確かめた行だけを今年のファイルから消す
 async function gRollMove(y,main,meta,lock,done){
-  const t0=performance.now(),mine=async()=>{if(gLockOf(await gMeta(main)).id!==lock)throw Object.assign(new Error('別の端末が続きを引き継ぎました。この端末では移していません'),{diff:true});};
+  const whole=gSince(),mine=async()=>{if(gLockOf(await gMeta(main)).id!==lock)throw Object.assign(new Error('別の端末が続きを引き継ぎました。この端末では移していません'),{diff:true});};
+  // 印が付く前に行を読んだ端末の訂正が届き終わるのを待ってから、行を読む（records.js の12秒と対）
+  await gWait(window.PN_ROLL_WAIT==null?20000:window.PN_ROLL_WAIT);
   await gListFiles();
   let arch=gYears[y];
   const M0=await gRaw(main);
@@ -1586,12 +1593,13 @@ if(add.length)reqs.push({appendCells:{sheetId:P[t],rows:add.map(r=>({values:r.ma
     }
     await put(reqs);
   }
-  // 印が付く前に行を読んだ端末の訂正が届き終わるのを待つ（records.js の12秒と対）
-  await gWait(Math.max(0,(window.PN_ROLL_WAIT==null?20000:window.PN_ROLL_WAIT)-(performance.now()-t0)));
+  const read=gSince();
   const [A,M]=await Promise.all([gRaw(arch),gRaw(main)]),del={},stay={};let n=0;
   const name=(t,r)=>G_REC_TABS[t]&&r[0]?String(r[0]):gSig(r);
   G_REC.forEach(([t,cols])=>{const have=new Set((A[t]||[]).filter(gFilled).map(gSig));del[t]=[];stay[t]=[];
     (M[t]||[]).forEach((r,i)=>{if(!gFilled(r))return;if(gRowYear(cols,r)===y&&have.has(gSig(r))){del[t].push(i);n++;}else stay[t].push(name(t,r));});});
+  // 画面を閉じるなどで止まっていたら、その間に行が変わっているかもしれないので消さない（印は10分で古いとみなされる）
+  if(read()>30000||whole()>480000)throw new Error('時間がかかりすぎたため止めました');
   await gDeleteRows(main,del,meta,lock);done();gBoth.clear();
   // 消したあとに読み直し、残すはずの記録がすべてあるかを確かめる（シートを直接並べ替えていたときなどに気づくため）
   const C=await gRaw(main).catch(()=>null);
@@ -1603,12 +1611,6 @@ if(add.length)reqs.push({appendCells:{sheetId:P[t],rows:add.map(r=>({values:r.ma
 // 今年のファイルの記録を消す。先にファイルを丸ごとコピーしてバックアップを残す
 // 届いたかどうかが分からない失敗
 const gUnsure=e=>!!e&&!e.relogin&&!e.blocked&&(e.net||e.status===408||e.status===429||e.status>=500);
-// リセットと復元は、同じ端末の保存とは順番に、別の端末の年の移動とは重ねない
-async function gAlone(f){
-  const main=await gEnsureSheet(),locks=gTrLocks();
-  if(!locks)throw new Error('このブラウザーでは同時の保存を防げないため、行っていません');
-  return locks.request('pn-bridge-save:'+main,{mode:'exclusive'},async()=>{if(gLockOf(await gMeta(main)).busy)throw new Error('別の端末で前の年の記録を移しています。終わってからお試しください');return f();});
-}
 async function gReset(withRecipes){
   if(gExLock())throw new Error('既存の記録シートを使う設定のため、リセットはしません');
   const main=await gEnsureSheet();
