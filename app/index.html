@@ -1519,7 +1519,7 @@ async function gDeleteRows(id,rows,meta,drop){
 }
 // 年の移動の印。今年のファイルに同じ名前のタブは2つ作れないので、移せるのはいつも1台だけになる。タブ番号＝始めた時刻（秒）
 const G_LOCK='年の移動中',LS_LOCK='pn.app.rolling';
-const gMeta=id=>gFetch('https://sheets.googleapis.com/v4/spreadsheets/'+id+'?fields=sheets.properties(sheetId,title,gridProperties.rowCount)');
+const gMeta=id=>gFetch('https://sheets.googleapis.com/v4/spreadsheets/'+id+'?fields=sheets.properties(sheetId,title,gridProperties(rowCount,columnCount))');
 // 別の端末が移しているあいだの印を返す。この端末で止まった印と、10分より前の印は数えない
 function gLockOf(meta){
   const x=((meta&&meta.sheets)||[]).map(s=>s.properties).find(p=>p.title===G_LOCK);if(!x)return {};
@@ -1626,10 +1626,10 @@ async function gReset(withRecipes,main,meta,lock,done){
   const [A,B]=await Promise.all([gGet(main,names),gGet(bk.id,names)]);
   if(names.some(([t])=>JSON.stringify((A[t]||[]).filter(gFilled))!==JSON.stringify((B[t]||[]).filter(gFilled))))throw new Error('バックアップの内容が元のシートと合わないため、記録は消していません');
   if(read()>30000||whole()>480000)throw gSlow();
-  const P={};(meta.sheets||[]).forEach(s=>{P[s.properties.title]=s.properties.sheetId;});
-  if(tabs.some(t=>P[t]==null))throw new Error('シートのタブが足りないため、記録は消していません');
+  const P={};(meta.sheets||[]).forEach(s=>{P[s.properties.title]=s.properties;});
+  if(tabs.some(t=>!P[t]))throw new Error('シートのタブが足りないため、記録は消していません');
   // 行は残して値だけ空にする（書式と数式の参照を保つ）
-  const reqs=[{deleteSheet:{sheetId:lock}}].concat(tabs.filter(t=>(A[t]||[]).length).map(t=>({updateCells:{range:{sheetId:P[t],startRowIndex:1,endRowIndex:1+A[t].length,startColumnIndex:0,endColumnIndex:26},fields:'userEnteredValue'}})));
+  const reqs=[{deleteSheet:{sheetId:lock}}].concat(tabs.filter(t=>(A[t]||[]).length).map(t=>({updateCells:{range:{sheetId:P[t].sheetId,startRowIndex:1,endRowIndex:1+A[t].length,startColumnIndex:0,endColumnIndex:Math.min(26,P[t].gridProperties.columnCount)},fields:'userEnteredValue'}})));
   try{await gFetch(gSsBase(main)+':batchUpdate',{method:'POST',body:JSON.stringify({requests:reqs})});done();}
   catch(e){
     if(!gUnsure(e))throw e;
@@ -1657,7 +1657,7 @@ async function gRestore(bk,main,lock,done){
     const o={};(r.sheets||[]).forEach(s=>{o[s.properties.title]={sheetId:s.properties.sheetId,rows:((s.data||[])[0]&&s.data[0].rowData||[]).map(x=>x.values||[]).filter(x=>x.some(gHas))};});return o;
   };
   const key=(t,r)=>t==='レシピ'?[r[0],r[2]].map(c=>gHas(c)?JSON.stringify(c.userEnteredValue):'').join('|'):t==='レシピ材料'?r.map(c=>gHas(c)?JSON.stringify(c.userEnteredValue):'').join('|'):gHas(r[0])?JSON.stringify(r[0].userEnteredValue):'';
-  const [B,M]=await Promise.all([read(bk),read(main)]),reqs=[];let n=0;
+  const since=gSince(),[B,M]=await Promise.all([read(bk),read(main)]),reqs=[];let n=0;
   if(tabs.some(t=>B[t]&&!M[t]))throw new Error('今のシートのタブが足りないため、戻していません');
   const keep=c=>{if(!gHas(c))return {};const o={userEnteredValue:c.userEnteredValue},nf=c.userEnteredFormat&&c.userEnteredFormat.numberFormat;if(nf)o.userEnteredFormat={numberFormat:nf};return o;};
   // 今ある有効な記録と重なるもの（同じ日の朝夜の体重／同じ日のオフと実施）は戻さない
@@ -1672,7 +1672,7 @@ async function gRestore(bk,main,lock,done){
     reqs.push({appendCells:{sheetId:M[t].sheetId,rows:add.map(r=>({values:r.map(keep)})),fields:G_FIELDS}});});
   if(!n)return {n,skip};
   reqs.push({appendCells:{sheetId:M['監査ログ'].sheetId,rows:[{values:[gCV('EV-RESTORE-'+gRand(8)),gDV(gSerialTime(jstText()),'t'),gCV('復元'),gCV('すべて'),gCV('バックアップ'),{},gCV(JSON.stringify({backup:bk,count:n})),gCV('アプリ'),gCV('成功')]}],fields:G_FIELDS}});
-  if(whole()>480000)throw gSlow();
+if(since()>30000||whole()>480000)throw gSlow();
   reqs.unshift({deleteSheet:{sheetId:lock}}); // 印と一緒に送る。後から動き出した端末は送信ごと失敗し、二重に戻さない
   let lost=false;try{await gFetch(gSsBase(main)+':batchUpdate',{method:'POST',body:JSON.stringify({requests:reqs})});done();}catch(e){if(!gUnsure(e))throw e;lost=true;}
   const NG=()=>Object.assign(new Error('戻せたか確かめられませんでした。少し待ってから、もう一度「ここから戻す」を押してください（足りない分だけ足します）'),{unsure:true});
