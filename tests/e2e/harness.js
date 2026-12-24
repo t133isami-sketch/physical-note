@@ -3,7 +3,7 @@
 const http = require('http'), fs = require('fs'), path = require('path');
 let pw; try { pw = require('playwright'); } catch (_) { pw = require('@playwright/test'); }
 const { FakeGoogle, serial } = require('./fake-google');
-const ROOT = path.join(__dirname, '..', '..');
+const ROOT = process.env.PN_ROOT || path.join(__dirname, '..', '..'); // PN_ROOT：比べたい別の版のフォルダ
 const TPL = () => JSON.parse(fs.readFileSync(path.join(ROOT, 'app', 'template.json'), 'utf8'));
 const TYPE = { html: 'text/html; charset=utf-8', js: 'text/javascript; charset=utf-8', css: 'text/css', json: 'application/json', txt: 'text/plain; charset=utf-8', png: 'image/png' };
 function serve() {

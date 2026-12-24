@@ -4,7 +4,7 @@
 // - 版の名前（CACHE）は中身のハッシュ。`node tools/sw-version.js` で更新し、tests/unit が食い違いを検出する。
 // - activate：このアプリ（physicalnote-app-）の、いまの版以外のキャッシュをすべて消す。ほかのキャッシュや localStorage には触れない。
 // - 画面の自動再読み込みはしない（入力中の下書きを守る）。画面側が「新しい版があります」と知らせる。
-const CACHE = 'physicalnote-app-888259b093e5';
+const CACHE = 'physicalnote-app-a6c37e602f60';
 const PRECACHE = [
   './',
   'app.css',

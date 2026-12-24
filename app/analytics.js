@@ -22,7 +22,7 @@ function weekStats(days,from,to){
 }
 function anChart(pts,label,unit,dec){
   const v=pts.filter(p=>p.y!=null);if(!v.length)return '<div class="empty">この期間の記録はありません</div>';
-  const W=330,H=150,L=40,R=10,T=10,B=22,ys=v.map(p=>p.y);let lo=Math.min(...ys),hi=Math.max(...ys);const pd=Math.max((hi-lo)*.15,dec?.3:50);lo-=pd;hi+=pd;
+  const W=330,H=150,L=40,R=18,T=10,B=22,ys=v.map(p=>p.y);let lo=Math.min(...ys),hi=Math.max(...ys);const pd=Math.max((hi-lo)*.15,dec?.3:50);lo-=pd;hi+=pd;
   const X=i=>pts.length<2?L+(W-L-R)/2:L+(W-L-R)*i/(pts.length-1),Y=y=>T+(H-T-B)*(1-(y-lo)/(hi-lo)),f=y=>dec?y.toFixed(1):fmt(y);
   let s='';for(let i=0;i<=3;i++){const y=lo+(hi-lo)*i/3;s+=`<line x1="${L}" x2="${W-R}" y1="${Y(y)}" y2="${Y(y)}" stroke="#f0ecf6"/><text x="${L-5}" y="${Y(y)+3.5}" font-size="10" text-anchor="end" fill="#6e6878">${f(y)}</text>`;}
   const step=Math.max(1,Math.ceil(pts.length/5));pts.forEach((p,i)=>{if(i%step===0)s+=`<text x="${X(i)}" y="${H-6}" font-size="10" text-anchor="middle" fill="#6e6878">${p.x}</text>`;});
@@ -37,7 +37,7 @@ function paintPeriod(){
   const box=$('periodPane'),ds=yms.map(ym=>S.cache[ym]).filter(Boolean),wait=yms.some(ym=>!S.cache[ym]&&!S.failed[ym]),miss=yms.some(ym=>!S.cache[ym]&&S.failed[ym]);
   if(wait){box.innerHTML='<div class="card"><div class="empty">読み込み中…</div></div>';return;}
   const days=[].concat(...ds.map(d=>d.days)),tr=[].concat(...ds.map(d=>d.training)),A=periodStats(days,tr,from,to),B=periodStats(days,tr,pf,pt);
-  const d=(a,b,u,dec)=>{if(a==null||b==null)return '<small>前の期間 —</small>';const x=a-b,z=Math.abs(x)<(dec?.05:.5);return `<small>前の期間 ${dec?fmt1(b):fmt(b)}${u}（${z?'±0':(x>0?'+':'−')+(dec?fmt1(Math.abs(x)):fmt(Math.abs(x)))}）</small>`;};
+  const d=(a,b,u,dec)=>{if(a==null||b==null)return '<small>前の期間 —</small>';const rr=v=>dec?Math.round(v*10)/10:Math.round(v),x=rr(rr(a)-rr(b)),z=!x; /* 見えている数どうしの差 */ return `<small>前の期間 ${dec?fmt1(b):fmt(b)}${u}（${z?'±0':(x>0?'+':'−')+(dec?fmt1(Math.abs(x)):fmt(Math.abs(x)))}）</small>`;};
   const row=(l,a,b,u,dec,sub)=>`<div class="kv2"><span>${l}${sub?`<small>${sub}</small>`:''}</span><div><b class="num">${a==null?'—':(dec?fmt1(a):fmt(a))+u}</b>${d(a,b,u,dec)}</div></div>`;
   const rate=(l,x,y)=>`<div class="kv2"><span>${l}</span><div><b class="num">${x} / ${n}日（${Math.round(x/n*100)}%）</b><small>前の期間 ${y}日</small></div></div>`;
   const wk=weekStats(days,from,to),lab=s=>+s.slice(5,7)+'/'+ +s.slice(8,10);

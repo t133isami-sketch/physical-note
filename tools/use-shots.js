@@ -1,8 +1,7 @@
 // 「アプリの使い方」（start/features.html）の画面画像を、見本データ（app/?demo）で撮り直す。
 // 使い方：リポジトリの一番上で `python3 -m http.server 8123` を動かしてから
 //   node tools/use-shots.js start/img
-// 画像（start/img/use-*.jpg）と、番号の印の位置（marks.json、画像に対する%）が出る。
-// 画面の形が変わって印の位置がずれたら、marks.json の値を features.html の .mk の left/top に写す。
+// 画像（start/img/use-*.jpg）を書き、番号の印の位置（画像に対する%）を start/features.html に写す。
 const {chromium}=require('playwright');
 const fs=require('fs');
 const OUT=process.argv[2], BASE='http://localhost:8123/app/';
@@ -34,12 +33,12 @@ const W=390,H=844;
   }
   let p=await page('');
   await p.evaluate(()=>{document.getElementById('gBox').hidden=false;});
-  await shoot(p,'use-start',[['#gBtn','R'],['#keyIn','R']]);await p.close();
+  await shoot(p,'use-start',[['#gBtn','R'],['#keyPanel .subbtn','R']]);await p.close();
 
   p=await page('?demo');
   await shoot(p,'use-day',[['#prevDay','TR'],['#week button.sel','TR'],['#openCal','TL'],['#goToday','TR'],['.kc svg','TL'],['#pfc .rest','OL'],['.links','B']]);
-  await p.evaluate(()=>window.scrollTo(0,document.body.scrollHeight));await p.waitForTimeout(400);
-  await shoot(p,'use-day2',[['.wt','TL'],['#train','R'],['#toList','OL'],['.nav button[data-v="day"] svg','TR']]);
+  await p.evaluate(()=>window.scrollTo(0,document.querySelector('.wt').getBoundingClientRect().top+scrollY-70));await p.waitForTimeout(400);
+  await shoot(p,'use-day2',[['.wt','TL'],['.pn-te-launch-button','R'],['.nav button[data-v="list"] svg','TL'],['.nav button[data-v="day"] svg','TR']]);
   await p.evaluate(()=>window.scrollTo(0,0));await p.waitForTimeout(300);
   await p.click('#openCal');await p.waitForTimeout(700);
   await shoot(p,'use-cal',[['#calMonths','TL'],['.legend','R'],['#calToday','TL']]);
@@ -54,13 +53,18 @@ const W=390,H=844;
   await p.close();
 
   p=await page('?demo');
-  await p.click('#setLink');await p.waitForTimeout(500);
+  await p.click('[data-add=meal]');await p.waitForTimeout(500);
+  await shoot(p,'use-rec',[['#enForm .seg','TR'],['.etabs','L'],['#enSave','R']]);
+  await p.close();
+
+  p=await page('?demo');
+  await p.click('#setLink');await p.waitForTimeout(500);await p.evaluate(()=>document.getElementById('setMuse').scrollIntoView({block:'center'}));
   await shoot(p,'use-set',[['#setMuse','R'],['#setSave','R']]);
   await p.close();
 
   p=await page('?demo');
-  await p.click('#museLink');await p.waitForTimeout(700);
-  await p.evaluate(()=>{const t=document.getElementById('museText');t.value=t.value.split(location.origin+'/').join('https://t133isami-sketch.github.io/physical-note/').replace(/https:\/\/docs\.google\.com\/spreadsheets\/d\/[^\s/]*\/?(edit)?/g,'https://docs.google.com/spreadsheets/d/（あなたの記録シート）/edit');document.getElementById('museErr').textContent='';});
+  await p.evaluate(()=>document.getElementById('museLink').click());await p.waitForTimeout(700);
+  await p.evaluate(async()=>{const t=document.getElementById('museText');t.value=(await (await fetch('muse.txt')).text()).split('{{SHEET_ID}}').join('（あなたの記録シートのID）').split('{{SHEET_URL}}').join('https://docs.google.com/spreadsheets/d/x/edit');t.value=t.value.split(location.origin+'/').join('https://t133isami-sketch.github.io/physical-note/').replace(/https:\/\/docs\.google\.com\/spreadsheets\/d\/[^\s/]*\/?(edit)?/g,'https://docs.google.com/spreadsheets/d/（あなたの記録シート）/edit');document.getElementById('museErr').textContent='';});
   await shoot(p,'use-gem',[['#museCopy','R']]);
   await p.close();
 
@@ -79,7 +83,10 @@ const W=390,H=844;
   await p.waitForTimeout(300);
   await shoot(p,'use-mng2',[['label.ck','R'],['#rsIn','R'],['#rsGo','R']]);
   await p.close();
-  fs.writeFileSync(OUT+'/marks.json',JSON.stringify(marks));
+  // 印の位置を features.html に写す
+  const F=__dirname+'/../start/features.html';let h=fs.readFileSync(F,'utf8');
+  for(const n in marks)h=h.replace(new RegExp('(img/'+n+'\\.jpg"[^>]*>)([\\s\\S]*?)(</div></figure>)'),(m,a,b,c)=>a+'\n          '+marks[n].map(([x,y],i)=>`<span class="mk" style="left:${x}%;top:${y}%">${i+1}</span>`).join('')+c);
+  fs.writeFileSync(F,h);
   console.log(JSON.stringify(marks));
   await b.close();
 })();
