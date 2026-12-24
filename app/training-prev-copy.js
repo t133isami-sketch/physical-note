@@ -464,10 +464,10 @@
 
   // ---------- 3) 部位でよくやる種目のチップ ----------
   function appS() {
-    try { return Function('return typeof S!=="undefined"?S:null')(); } catch (e) { return null; }
+    try { return typeof S !== "undefined" ? S : null; } catch (e) { return null; }
   }
   function appTrParse() {
-    try { return Function('return typeof trParse==="function"?trParse:null')(); } catch (e) { return null; }
+    try { return typeof trParse === "function" ? trParse : null; } catch (e) { return null; }
   }
   var partMapCache = { sig: '', map: null };
   function buildPartMap() {
@@ -513,23 +513,15 @@
       if (per) Object.keys(per).forEach(function (n) { counts[n] = (counts[n] || 0) + per[n]; });
     });
     var names = Object.keys(counts);
-    if (!names.length) {
-      // 対応データがない部位では、履歴のある種目を候補にする
-      names = [];
-      try {
-        var url = destUrl();
-        var raw = url ? window.localStorage.getItem('pn.app.training.history.v2:' + url) : null;
-        var data = raw ? JSON.parse(raw) : null;
-        if (data && data.items) names = Object.keys(data.items);
-      } catch (e) { names = []; }
-      names.forEach(function (n) { counts[n] = 0; });
-    }
+    // 記録の少ない部位は、標準の種目で補う
+    var std = window.pnStdExercises || {};
+    pressed.forEach(function (p) { (std[p] || []).forEach(function (n) { if (names.length < 10 && names.indexOf(n) < 0) { names.push(n); counts[n] = 0; } }); });
     if (!names.length) { if (box) box.remove(); return; }
     names.sort(function (a, b) {
       var ha = hasRecord(a) ? 1 : 0, hb = hasRecord(b) ? 1 : 0;
       if (ha !== hb) return hb - ha;
       if (counts[b] !== counts[a]) return counts[b] - counts[a];
-      return a.localeCompare(b, 'ja');
+      return counts[a] ? a.localeCompare(b, 'ja') : 0; // 標準の種目は決めた順のまま
     });
     names = names.slice(0, 10);
     var sig = pressed.join(',') + '|' + names.join(',');
@@ -654,9 +646,7 @@
   var draftTouched = false;
 
   function draftToday() {
-    var d = new Date();
-    function p(n) { return (n < 10 ? '0' : '') + n; }
-    return d.getFullYear() + '-' + p(d.getMonth() + 1) + '-' + p(d.getDate());
+    return new Date(Date.now() + 9 * 3600000).toISOString().slice(0, 10); // 記録の日付は日本時間
   }
   function draftEntries() {
     var out = [];

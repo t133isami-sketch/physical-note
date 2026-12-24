@@ -1,0 +1,68 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<title>データの削除・問い合わせ｜Physical Note</title>
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="referrer" content="no-referrer">
+<link rel="icon" type="image/png" href="../icon-180.png">
+<style>
+:root{--ink:#1d1d1f;--sub:#6e6e73;--line:#d2d2d7;--bg:#fff;--link:#0066cc}
+@media (prefers-color-scheme: dark){:root:not([data-theme="light"]){--ink:#f5f5f7;--sub:#a1a1a6;--line:#424245;--bg:#000;--link:#2997ff}}
+:root[data-theme="dark"]{--ink:#f5f5f7;--sub:#a1a1a6;--line:#424245;--bg:#000;--link:#2997ff}
+*{box-sizing:border-box;margin:0;padding:0}
+body{background:var(--bg);color:var(--ink);font:17px/1.7 -apple-system,BlinkMacSystemFont,"Hiragino Sans","Hiragino Kaku Gothic ProN","Noto Sans JP","Yu Gothic UI",Meiryo,system-ui,sans-serif;-webkit-font-smoothing:antialiased}
+main{max-width:692px;margin:0 auto;padding:56px 16px 80px}
+a{color:var(--link)}
+.back{font-size:15px;text-decoration:none}
+h1{font-size:clamp(32px,6vw,44px);line-height:1.15;letter-spacing:-.02em;margin:20px 0 8px}
+.date{color:var(--sub);font-size:15px}
+h2{font-size:21px;letter-spacing:-.01em;margin:40px 0 8px;padding-top:24px;border-top:1px solid var(--line)}
+p,li{color:var(--sub)}
+p+p{margin-top:10px}
+ul{margin:8px 0 0 1.2em}
+li{margin-top:4px}
+b{color:var(--ink);font-weight:600}
+</style>
+</head>
+<body>
+<main>
+  <a class="back" href="./">‹ Physical Note</a>
+  <h1>データの削除・問い合わせ</h1>
+  <p class="date">2026年12月25日</p>
+
+  <h2>保存できないとき</h2>
+  <ul>
+    <li><b>「保存できませんでした」</b>：シートは変わっていません。理由を確かめて、もう一度保存してください。入力した内容は残っています。</li>
+    <li><b>「保存できたか確かめられませんでした」</b>：届いたかどうかが分からない状態です。電波のよいところで、今日の画面の「確かめる」を押してください。二重に記録しないよう、自動では送り直しません。</li>
+    <li><b>「別の端末や Muse で変わっています」</b>：上書きを防ぐため止めています。記録を開き直してから、もう一度直してください。</li>
+    <li><b>「見出しが変わっているため」</b>：記録シートの1行目を元の見出しに戻してください。</li>
+  </ul>
+
+  <h2>記録を戻したいとき</h2>
+  <ul>
+    <li><b>取り消した記録</b>：設定の「取り消した記録」から「元に戻す」。</li>
+    <li><b>リセットした記録</b>：「記録の管理」のバックアップから「ここから戻す」。</li>
+    <li><b>シートを直接さわって壊したとき</b>：Google スプレッドシートの「ファイル」→「変更履歴」から前の状態に戻せます。</li>
+  </ul>
+
+  <h2>機種変更・端末をなくしたとき</h2>
+  <ul>
+    <li><b>機種変更</b>：新しい端末で同じ Google アカウントにログインすると、同じ記録シートを使えます。入力途中の下書きは引き継がれません。</li>
+    <li><b>端末を譲る前</b>：設定の「ログアウト」を押してください。</li>
+    <li><b>なくしたとき</b>：<a href="https://myaccount.google.com/device-activity" target="_blank" rel="noopener">Google アカウントのデバイス</a>から、その端末をログアウトしてください。このアプリのログインの鍵は約1時間で切れます。</li>
+  </ul>
+
+  <h2>データを持ち出す・消す</h2>
+  <ul>
+    <li><b>書き出す</b>：設定の「書き出す」で、CSV か JSON にできます。</li>
+    <li><b>端末から消す</b>：設定の「ログアウト」。</li>
+    <li><b>記録そのものを消す</b>：Google ドライブで「Physical Note 記録シート」（年ごとのファイルとバックアップも）を削除し、ゴミ箱を空にします。運営者の手元に記録はありません。</li>
+    <li><b>つながりを切る</b>：<a href="https://myaccount.google.com/permissions" target="_blank" rel="noopener">Google アカウントのサードパーティ アクセス</a>から「Physical Note」を削除します。切ると、このアプリから前のシートが見えなくなることがあります。記録を消すつもりがないときは、先に書き出してください。</li>
+  </ul>
+
+  <h2>お問い合わせ</h2>
+  <p>解決しないときは、Google のログイン画面に表示される連絡先メールアドレスまでお知らせください。画面に出た文と、使っている端末・ブラウザを添えてください。体重などの記録の内容は送らないでください。</p>
+</main>
+</body>
+</html>

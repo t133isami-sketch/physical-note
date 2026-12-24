@@ -1,0 +1,118 @@
+/* Physical Note（app/ 版）：入力画面・設定・知らせの見た目。色は index.html の :root を使う */
+:root{color-scheme:light}
+[hidden]{display:none!important}
+.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
+:focus-visible{outline:3px solid #b79ced;outline-offset:2px}
+h2[tabindex="-1"]:focus{outline:none}
+body.locked,body:has(dialog.ent[open]){overflow:hidden}
+
+/* ボタンになった記録の行・体重 */
+button.item{width:100%;text-align:left;background:none;border-radius:0}
+button.item:active{transform:none;background:var(--bg)}
+.wt button{flex:1;min-width:0;border-radius:14px;padding:10px 12px;font-size:12px;color:var(--sub);text-align:left}
+.wt button.am{background:var(--bg)}.wt button.pm{background:var(--o100)}
+.wt button span{display:block}
+.wt button b{display:block;font-size:20px;line-height:1.25;color:var(--ink);margin-top:2px;letter-spacing:-.01em}
+.wt button small{display:block;font-size:11.5px;color:var(--p800);margin-top:2px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.wt button.pm small{color:var(--o700)}
+.addbtn{display:block;width:100%;margin-top:12px;min-height:46px;border-radius:14px;background:var(--p600);color:#fff;font-weight:700;font-size:15px}
+.addbtn:active{background:var(--p800)}
+
+/* はじめの案内 */
+.start button[data-start]:not(.a){display:flex;align-items:center;gap:10px;width:100%;min-height:46px;text-align:left;font-weight:700;border-top:1px solid var(--line)}
+.start i{flex:none;width:24px;height:24px;border-radius:50%;border:2px solid var(--p400);display:grid;place-items:center;font-style:normal;font-size:14px;color:#fff}
+.start .ok{color:var(--sub);font-weight:400}.start .ok i{background:var(--p600);border-color:var(--p600)}
+
+/* 知らせ */
+.pbar{margin:12px 16px 0;border-radius:14px;background:var(--y100);color:#5b3d00;font-size:13px;padding:4px 14px}
+.prow{display:flex;align-items:center;gap:10px;padding:9px 0}.prow+.prow{border-top:1px solid #ecd999}
+.prow span{flex:1;min-width:0;overflow-wrap:anywhere}.prow b{display:block}
+.prow button{flex:none;min-height:40px;padding:0 14px;border-radius:12px;background:#5b3d00;color:#fff;font-weight:700}
+.toast{position:fixed;left:16px;right:16px;bottom:calc(88px + env(safe-area-inset-bottom));z-index:70;max-width:528px;margin:0 auto;background:var(--p900);color:#fff;border-radius:14px;padding:12px 16px;font-size:14px;display:flex;align-items:center;gap:12px;opacity:0;transform:translateY(12px);visibility:hidden;transition:opacity .2s,transform .2s,visibility .2s}
+.toast.on{opacity:1;transform:none;visibility:visible}
+.toast span{flex:1;min-width:0;overflow-wrap:anywhere}
+.toast button{flex:none;min-height:36px;padding:0 10px;color:#ffc9a0;font-weight:700}
+
+/* 入力画面（下から出る） */
+dialog.ent{position:fixed;inset:auto 0 0;width:100%;max-width:560px;max-height:calc(100dvh - env(safe-area-inset-top) - 12px);margin:0 auto;padding:0;border:0;border-radius:22px 22px 0 0;background:#fff;color:var(--ink);overflow:hidden}
+dialog.ent[open]{display:flex;flex-direction:column;animation:pnRiseIn .25s cubic-bezier(.2,.8,.25,1) both}
+dialog.ent::backdrop{background:rgba(30,20,50,.45)}
+.en-head{display:flex;align-items:center;justify-content:space-between;padding:12px 10px 6px 18px}
+.en-head h2{font-size:18px}
+.en-x{width:44px;height:44px;border-radius:50%;font-size:17px;color:var(--sub)}
+.en-body{flex:1;min-height:0;overflow-y:auto;overscroll-behavior:contain;padding:4px 18px 14px;touch-action:pan-y}
+.en-foot{flex:none;padding:10px 18px calc(10px + env(safe-area-inset-bottom));border-top:1px solid var(--line)}
+.efoot{display:flex;gap:10px}
+.efoot button{min-height:48px;border-radius:14px;font-weight:700;font-size:15px;padding:0 14px}
+.efoot .primary{flex:1;background:var(--p600);color:#fff}.efoot .primary:active{background:var(--p800)}
+.efoot .danger{color:#b3261e;border:1px solid #e5b4b0}.efoot .danger.armed{background:#b3261e;color:#fff}
+.emsg{font-size:13px;color:var(--p800);margin-bottom:8px}.emsg:empty,.edest:empty{display:none}.emsg.bad,#goalMsg{color:#b3261e}
+.edest{font-size:11.5px;color:var(--sub);margin-top:7px;text-align:center;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.erow{display:flex;gap:10px}.erow .ef{flex:1}
+.ef{display:block;min-width:0;margin-bottom:12px}
+.ef>span:first-child{display:block;font-size:12.5px;color:var(--sub);margin-bottom:4px}
+.ef input,.ef textarea,.epick input{width:100%;min-width:0;min-height:46px;padding:9px 12px;border:1px solid #d9d0ea;border-radius:12px;background:#fff;color:inherit;font:inherit;font-size:16px;-webkit-appearance:none;appearance:none}
+.ef textarea{display:block;resize:vertical}
+.eu{display:flex;align-items:center;gap:6px;font-size:13px;color:var(--sub)}.eu input{flex:1}
+.enut{display:grid;grid-template-columns:1fr 1fr;gap:0 12px}
+.seg{display:flex;gap:4px;padding:4px;border-radius:14px;background:var(--p100);margin-bottom:12px}
+.seg button{flex:1;min-height:40px;padding:0 4px;border-radius:11px;font-size:13.5px;font-weight:700;color:var(--p800)}
+.seg button[aria-pressed="true"]{background:#fff;box-shadow:0 1px 4px rgba(46,27,87,.2)}
+.epick{border:1px solid var(--p200);border-radius:14px;padding:8px 10px 4px;margin-bottom:12px}
+.etabs{display:flex;gap:4px;margin-bottom:6px}
+.etabs button{min-height:38px;padding:0 12px;border-radius:12px;font-size:13px;font-weight:700;color:var(--sub)}
+.etabs button[aria-pressed="true"]{background:var(--p200);color:var(--p800)}
+.elist{max-height:190px;overflow-y:auto;overscroll-behavior:contain;margin-top:4px}
+.elist button{display:flex;align-items:center;gap:10px;width:100%;min-height:46px;padding:6px 2px;text-align:left;font-size:14px;border-top:1px solid var(--line)}
+.elist button:first-child{border-top:0}.elist button:active{transform:none;background:var(--bg)}
+.elist span{flex:1;min-width:0;overflow-wrap:anywhere;line-height:1.35}.elist small{display:block;font-size:11.5px;color:var(--sub)}
+.elist b{color:var(--p800);font-size:13px}
+.epicks{margin-bottom:12px}
+.epicks div{display:flex;align-items:center;gap:4px;font-size:14px;padding:2px 0}.epicks span{flex:1;min-width:0;overflow-wrap:anywhere}
+.epicks b{min-width:40px;text-align:center}.epicks button{width:44px;height:44px;border-radius:50%;background:var(--p100);color:var(--p800);font-size:18px}
+.ewarn p{font-size:13px;color:#5b3d00;background:var(--y100);border-radius:12px;padding:9px 12px;margin-top:6px}
+.edup{font-size:13px;color:#5b3d00;background:var(--y100);border-radius:12px;padding:6px 12px;margin-bottom:12px}
+.edup button{min-height:40px;padding:0 8px;font-weight:700;color:var(--p800);text-decoration:underline}
+.efix{font-weight:700;margin-bottom:12px}
+.ekg{display:flex;align-items:center;justify-content:center;gap:12px;margin:6px 0 16px}
+.ekg button{flex:none;width:56px;height:56px;border-radius:50%;background:var(--p100);color:var(--p800);font-size:24px}
+.ekg label{display:flex;align-items:baseline;gap:4px}
+.ekg input{width:5ch;box-sizing:content-box;border:0;border-bottom:2px solid var(--p400);border-radius:0;font:700 38px/1.2 inherit;font-size:38px;font-weight:700;text-align:center;color:var(--ink);background:none}
+.echips{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:8px}
+.echips button{min-height:40px;padding:0 13px;border-radius:20px;border:1px solid #d9d0ea;font-size:13px}
+.echips button[aria-pressed="true"]{background:var(--p600);border-color:var(--p600);color:#fff}
+
+/* グラフ */
+.rangeseg{margin:12px 16px 0}.exseg{margin:10px 0 0;flex-wrap:wrap}.exseg button{font-size:12.5px;white-space:nowrap}
+.kv2{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:9px 0;border-top:1px solid var(--line);font-size:13px}
+.kv2>div{text-align:right}.kv2 b{color:var(--p800);font-size:15px}.kv2 small{display:block;color:var(--sub);font-size:11.5px}
+#periodPane h3 .num{font-weight:400;font-size:12px}
+
+/* 入口と設定 */
+.subbtn{display:block;text-align:center;margin-top:10px;padding:12px;border-radius:14px;border:1px solid #d9cfe9;color:var(--p800);font-weight:700;text-decoration:none}
+details.old{margin-top:16px;font-size:13px;color:var(--sub)}details.old summary{min-height:44px;line-height:44px;cursor:pointer}
+.legal{display:flex;flex-wrap:wrap;gap:4px 16px;margin-top:12px;font-size:13px}.legal a{color:var(--p600);line-height:36px}
+.exh{font-size:14px;margin-top:18px}
+dl.ac{display:grid;grid-template-columns:auto 1fr;gap:4px 12px;font-size:13px;margin-bottom:8px}dl.ac dt{color:var(--sub)}dl.ac dd{overflow-wrap:anywhere}
+.exrow{display:flex;gap:8px;margin-top:8px}.exrow select{flex:1;min-width:0;min-height:46px;border:1px solid #d9cfe9;border-radius:14px;padding:0 10px;background:#fff;color:inherit;font:inherit;font-size:16px}
+.exrow button.sub{flex:none;width:auto!important;margin-top:0!important;padding-left:16px;padding-right:16px}
+button.warn{color:#b3261e!important;border-color:#e5b4b0!important}
+.bkrow{display:flex;align-items:center;gap:10px;padding:8px 0;border-top:1px solid var(--line);font-size:13px}.bkrow span,.bkrow a{flex:1;min-width:0;overflow-wrap:anywhere}
+
+/* トレーニング入力（モジュール）の色を本体とそろえる */
+#trainingEntryRoot .pn-te{color-scheme:light;--blue:#6a4c9c;--on-blue:#fff}
+#trEdit.off #trEditSetsH,#trEdit.off .te-sets{display:none}
+.pn-ex-warn{margin:10px 0;padding:10px 12px;border-radius:12px;background:#fff3cf;color:#5b3d00;font-size:14px}
+.pn-set-tag{display:flex;flex-wrap:wrap;gap:6px;margin-top:6px}
+.pn-set-tag button{min-height:34px;padding:0 11px;border:1px solid #d9d0ea;border-radius:17px;background:#fff;color:#4b2e83;font-size:12px}
+.pn-set-tag button[aria-pressed="true"]{background:#6a4c9c;color:#fff;border-color:#6a4c9c}
+
+@media (max-height:480px) and (orientation:landscape){.en-head{padding-top:6px}.en-foot{padding-top:6px;padding-bottom:6px}.edest{display:none}.ekg{margin:0 0 8px}}
+@media (prefers-reduced-motion:reduce){dialog.ent[open]{animation:none}.toast{transition:none}}
+.wt button{display:flex;flex-direction:column;align-items:flex-start;justify-content:flex-start}
+.pn-te-launch-button{background:#6a4c9c!important}
+#trainingEntryRoot .pn-set-tag{flex-wrap:nowrap;gap:4px}
+#trainingEntryRoot .pn-set-tag button{flex:1 1 auto;width:auto;min-width:0;min-height:36px;padding:0 4px;font-size:11.5px;border-radius:12px;white-space:nowrap}
+#trainingEntryRoot .name-row{flex-wrap:wrap}
+#trainingEntryRoot .name-row .name-field{flex:1 0 100%}
+.pn-te-launch-note{font-size:12px;color:var(--sub)}

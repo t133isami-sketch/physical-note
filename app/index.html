@@ -10,6 +10,7 @@
 <meta name="apple-mobile-web-app-title" content="Physical Note">
 <meta name="theme-color" content="#4b2e83">
 <meta name="referrer" content="no-referrer">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self' https://sheets.googleapis.com https://www.googleapis.com https://script.google.com https://script.googleusercontent.com; object-src 'none'; base-uri 'none'; form-action 'self'">
 <script>
 // Googleからの戻り（OAuth）の情報は、描画・通信より前にURLから取り除き、ここで受け取った値だけを後で確かめる。
 // 値はログ・画面には出さない。認証に関係しない部分（?demo や #api= など）はそのまま残す。
@@ -351,6 +352,7 @@ body::before{top:var(--top,0px)}
 /* 入力モジュールの説明文（本体は触らず、非表示にするだけ）。文面の印は training-guide-hide.js が付ける */
 #trainingEntryRoot .notice,[data-pn-guide]{display:none!important}
 </style>
+<link rel="stylesheet" href="app.css">
 <link rel="stylesheet" href="../training-entry/module/training-entry-nfpa-enb.css">
 </head>
 <body>
@@ -411,16 +413,20 @@ body::before{top:var(--top,0px)}
 <div class="keyp" id="keyPanel" hidden>
   <form class="keyc" id="keyForm" autocomplete="off">
     <h2>Physical Note</h2>
+    <p>食事・体重・筋トレを、自分のGoogleスプレッドシートに記録します。</p>
+    <p class="kerr" id="keyErr" role="alert"></p>
     <div id="gBox" hidden>
-      <p><a href="../start/privacy.html" style="color:var(--p600)">プライバシーポリシー</a></p>
       <button type="button" id="gBtn" class="gbtn"><svg width="18" height="18" viewBox="0 0 48 48" aria-hidden="true"><path fill="#FFC107" d="M43.6 20.5H42V20H24v8h11.3C33.7 32.7 29.2 36 24 36c-6.6 0-12-5.4-12-12s5.4-12 12-12c3.1 0 5.8 1.2 7.9 3.1l5.7-5.7C34 6.1 29.3 4 24 4 12.9 4 4 12.9 4 24s8.9 20 20 20 20-8.9 20-20c0-1.3-.1-2.4-.4-3.5z"/><path fill="#FF3D00" d="M6.3 14.7l6.6 4.8C14.7 15.1 19 12 24 12c3.1 0 5.8 1.2 7.9 3.1l5.7-5.7C34 6.1 29.3 4 24 4 16.3 4 9.7 8.3 6.3 14.7z"/><path fill="#4CAF50" d="M24 44c5.2 0 9.9-2 13.4-5.2l-6.2-5.2C29.2 35.1 26.7 36 24 36c-5.2 0-9.6-3.3-11.3-7.9l-6.5 5C9.5 39.6 16.2 44 24 44z"/><path fill="#1976D2" d="M43.6 20.5H42V20H24v8h11.3c-.8 2.2-2.2 4.2-4.1 5.6l6.2 5.2C37 39.2 44 34 44 24c0-1.3-.1-2.4-.4-3.5z"/></svg>Googleでログインしてはじめる</button>
       <p class="kerr" id="gWarn"></p>
-      <button type="button" class="sub" id="exOpenKey">いつもの記録シートにつなぐ</button>
     </div>
-    <input id="keyIn" type="text" inputmode="text" autocapitalize="off" autocorrect="off" spellcheck="false" aria-label="接続リンクまたは合言葉">
-    <button type="submit">はじめる</button>
-    <p class="kerr" id="keyErr"></p>
-    <p><a href="./?demo" style="color:var(--p600);font-weight:700">見本データで試す ›</a></p>
+    <a class="subbtn" href="./?demo">見本データで試す</a>
+    <details class="old"><summary>前に使っていた方</summary>
+    <button type="button" class="sub" id="exOpenKey">記録シートのURLでつなぐ</button>
+    <h3>接続リンク（表示だけの以前の方式）</h3>
+    <input id="keyIn" type="text" inputmode="text" autocapitalize="off" autocorrect="off" spellcheck="false" aria-label="接続リンクまたは合言葉" placeholder="接続リンクを貼り付け">
+    <button type="submit" class="sub">接続リンクで開く</button>
+    </details>
+    <p class="legal"><a href="../start/privacy.html">プライバシーポリシー</a><a href="../start/terms.html">利用規約</a></p>
   </form>
 </div>
 <div class="keyp" id="musePanel" hidden>
@@ -460,24 +466,24 @@ body::before{top:var(--top,0px)}
 </div>
 <div class="keyp" id="exPanel" hidden>
   <div class="keyc gemc">
-    <h2>いつもの記録シートにつなぐ</h2>
+    <h2>記録シート</h2>
     <p id="exNow"></p>
+    <div id="exCreateBox" hidden>
+    <button type="button" id="exCreate">新しい記録シートではじめる</button>
+    <p>Googleドライブに「Physical Note 記録シート」を用意します。前にこのアプリで作ったシートがあれば、それを使います。</p>
+    <h3 class="exh">前から使っているシートにつなぐ</h3>
+    </div>
     <p><a id="exOpen" target="_blank" rel="noopener" hidden>接続中の記録シートを開く</a></p>
     <input id="exUrl" type="url" inputmode="url" autocapitalize="off" autocorrect="off" spellcheck="false" placeholder="https://docs.google.com/spreadsheets/d/…" aria-label="いつもの記録シートのURLまたはID">
     <input id="exYear" type="text" inputmode="numeric" maxlength="4" autocomplete="off" placeholder="年（シート名に年がないときだけ）" aria-label="対象の年">
     <button type="button" id="exGo">確かめてつなぐ</button>
-    <p class="kerr" id="exErr"></p>
+    <p class="kerr" id="exErr" role="alert"></p>
     <div id="exPickBox" hidden>
     <h3 style="font-size:14px;margin-top:16px">読めないとき</h3>
     <button type="button" class="sub" id="exPick">Googleでこのシートだけを許可する</button>
     </div>
-    <h3 style="font-size:14px;margin-top:16px">Museの保存先</h3>
-    <p id="exMuse"></p>
+    <p id="exMuse" hidden></p>
     <button type="button" class="sub" id="exMuseBtn" hidden>Muse用の指示文を開く</button>
-    <div id="exCreateBox" hidden>
-    <h3 style="font-size:14px;margin-top:16px">いつものシートがないとき</h3>
-    <button type="button" class="sub" id="exCreate">このアプリの記録シートを使う</button>
-    </div>
     <button type="button" class="sub" id="exCancel" hidden>確かめ中の選択をやめる</button>
     <button type="button" class="sub" id="exClose">閉じる</button>
   </div>
@@ -485,13 +491,25 @@ body::before{top:var(--top,0px)}
 <div class="keyp" id="setPanel" hidden>
   <div class="keyc gemc">
     <h2>設定</h2>
-    <h3 style="font-size:14px;margin-top:16px">「Muse」ボタンで開くチャット</h3>
+    <h3>目標</h3>
+    <button type="button" class="sub" id="setGoal">カロリー・PFC・体重の目標</button>
+    <div id="acBox" hidden>
+    <h3>アカウントと記録シート</h3>
+    <dl class="ac"><dt>Google</dt><dd id="acName">—</dd><dt>シート</dt><dd id="acSheet">—</dd></dl>
+    <button type="button" class="sub" id="exOpenSet">記録シートを変える</button>
+    </div>
+    <h3>記録</h3>
+    <button type="button" class="sub" id="setGone">取り消した記録</button>
+    <div class="exrow"><select id="exKind" aria-label="書き出す記録"><option value="食事">食事（CSV）</option><option value="体重">体重（CSV）</option><option value="トレーニング">トレーニング（CSV）</option><option value="月曜体組成">体組成（CSV）</option><option value="json">すべて（JSON）</option></select><button type="button" class="sub" id="exRun">書き出す</button></div>
+    <p class="kerr" id="exMsg2" role="status"></p>
+    <h3>「Muse」ボタンで開くチャット</h3>
     <input id="setMuse" type="url" inputmode="url" autocapitalize="off" autocorrect="off" spellcheck="false" placeholder="https://muse.ai/chat/…" aria-label="Museのチャットのリンク">
-    <button type="button" id="setSave">保存</button>
-    <button type="button" class="sub" id="setClose">閉じる</button>
-    <p class="kerr" id="setErr"></p>
-    <h3 style="font-size:14px;margin-top:16px">いつもの記録シート</h3>
-    <button type="button" class="sub" id="exOpenSet">いつもの記録シートにつなぐ</button>
+    <button type="button" class="sub" id="setSave">リンクを保存</button>
+    <p class="kerr" id="setErr" role="alert"></p>
+    <h3>このアプリについて</h3>
+    <p class="legal"><a href="../start/features.html">使い方</a><a href="../start/privacy.html">プライバシー</a><a href="../start/terms.html">利用規約</a><a href="../start/support.html">データの削除・問い合わせ</a></p>
+    <button type="button" class="sub warn" id="acOut" hidden>ログアウト</button>
+    <button type="button" id="setClose">閉じる</button>
   </div>
 </div>
 <div class="wrap">
@@ -512,7 +530,10 @@ body::before{top:var(--top,0px)}
     <div class="week"><span class="wsel" id="wsel"></span><div class="wbtns" id="week"></div></div>
   </div>
   <div class="err" id="err"><span id="errText"></span><button data-act="refresh">再読み込み</button></div>
+  <div class="ybar" id="verBar" hidden role="status"><span>新しい版があります</span><button id="verBtn">更新</button></div>
+  <div class="pbar" id="pendBar" hidden role="status"></div>
   <div class="ybar" id="yearBar" hidden><span id="yearText"></span><button id="yearBtn"></button></div>
+  <div class="card start" id="startCard" hidden></div>
   <div class="pager" id="dayBox"><div class="pane" id="dayPane">
     <div class="card">
       <h3><span>栄養</span><span class="num" id="kcalGoal"></span></h3>
@@ -526,10 +547,11 @@ body::before{top:var(--top,0px)}
         <div class="pfc" id="pfc"></div>
       </div>
       <div class="note" id="nutNote"></div>
+      <button type="button" class="addbtn" data-add="meal">＋ 食事を記録</button>
     </div>
     <div class="card">
       <h3><span>体重</span><span class="num" id="wGoal"></span></h3>
-      <div class="wt"><div class="am">朝<b class="num" id="wAm">—</b></div><div class="pm">夜<b class="num" id="wPm">—</b></div></div>
+      <div class="wt"><button type="button" class="am" data-weight="朝"><span>朝</span><b class="num" id="wAm">—</b><small id="wAmN"></small></button><button type="button" class="pm" data-weight="夜"><span>夜</span><b class="num" id="wPm">—</b><small id="wPmN"></small></button></div>
     </div>
     <div class="card">
       <h3><span>トレーニング</span><button class="a" id="toTrList">記録を見る ›</button></h3>
@@ -560,8 +582,10 @@ body::before{top:var(--top,0px)}
   <div class="top">
     <div class="trow"><span class="t">グラフ</span></div>
     <div class="mhead"><div class="m num" id="gMonth">—</div>
-      <div class="ctl"><button class="round" id="gPrev" aria-label="前の月">‹</button><button class="round" id="gNext" aria-label="次の月">›</button></div></div>
+      <div class="ctl" id="gCtl"><button class="round" id="gPrev" aria-label="前の月">‹</button><button class="round" id="gNext" aria-label="次の月">›</button></div></div>
   </div>
+  <div class="seg rangeseg" id="rangeSeg" role="group" aria-label="期間"><button type="button" data-range="0" aria-pressed="true">月</button><button type="button" data-range="7" aria-pressed="false">7日</button><button type="button" data-range="30" aria-pressed="false">30日</button><button type="button" data-range="90" aria-pressed="false">90日</button></div>
+  <div id="periodPane" hidden></div>
   <div class="pager" id="graphBox"><div class="pane" id="graphPane">
     <div class="card"><h3><span>体重の推移</span><span class="num" id="gW"></span></h3><div id="chartW"></div>
       <div class="legend2"><span style="--c:#6a4c9c">朝</span><span style="--c:#d55e00">夜</span><span style="--c:#9a82c4">目標</span></div></div>
@@ -593,7 +617,7 @@ body::before{top:var(--top,0px)}
 
 <div id="trEdit" class="tredit hide" role="dialog" aria-modal="true" aria-label="トレーニング記録の編集">
   <div class="tredit-card">
-    <h3>トレーニングを編集</h3>
+    <h3 id="trEditTitle" tabindex="-1">トレーニングを編集</h3>
     <p class="tredit-date num" id="teDate"></p>
     <label class="tef"><span>開始時刻</span><input type="time" id="teStart"></label>
     <label class="tef"><span>終了時刻</span><input type="time" id="teEnd"></label>
@@ -602,7 +626,7 @@ body::before{top:var(--top,0px)}
     <label class="tef"><span>メモ</span><input type="text" id="teMemo" maxlength="200"></label>
     <div class="te-sets" id="teSets"></div>
     <p class="tredit-msg" id="teMsg"></p>
-    <div class="tredit-btns"><button type="button" id="teDelete" class="danger">この記録を削除</button><button type="button" id="teCancel" class="secondary">キャンセル</button><button type="button" id="teSave" class="primary">保存する</button></div>
+    <div class="tredit-btns"><button type="button" id="teDelete" class="danger">この記録を取り消す</button><button type="button" id="teCancel" class="secondary">キャンセル</button><button type="button" id="teSave" class="primary">保存する</button></div>
   </div>
 </div>
 
@@ -613,6 +637,21 @@ body::before{top:var(--top,0px)}
   <button data-v="rm"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M6.5 6.5v11M17.5 6.5v11M3.5 9v6M20.5 9v6M6.5 12h11"/></svg>RM計算</button>
 </nav>
 
+<div class="toast" id="toast" role="status" aria-live="polite"></div>
+<dialog class="ent" id="entryDlg" aria-labelledby="enTitle">
+  <div class="en-head"><h2 id="enTitle" tabindex="-1">食事を記録</h2><button type="button" class="en-x" id="enClose" aria-label="閉じる">✕</button></div>
+  <div class="en-body"><div id="enForm"></div><div class="ewarn" id="enWarn" role="status"></div></div>
+  <div class="en-foot"><p class="emsg" id="enMsg" role="alert"></p><div class="efoot"><button type="button" class="danger" id="enCancel" hidden>この記録を取り消す</button><button type="button" class="primary" id="enSave">保存する</button></div><p class="edest" id="enDest"></p></div>
+</dialog>
+<dialog class="ent" id="goalDlg" aria-labelledby="goalTitle">
+  <div class="en-head"><h2 id="goalTitle" tabindex="-1">目標</h2><button type="button" class="en-x" id="goalClose" aria-label="閉じる">✕</button></div>
+  <div class="en-body"><div class="enut" id="goalForm"></div><p class="note" id="goalHint"></p></div>
+  <div class="en-foot"><p class="emsg" id="goalMsg" role="alert"></p><div class="efoot"><button type="button" class="primary" id="goalSave">保存する</button></div></div>
+</dialog>
+<dialog class="ent" id="goneDlg" aria-labelledby="goneTitle">
+  <div class="en-head"><h2 id="goneTitle" tabindex="-1">取り消した記録</h2><button type="button" class="en-x" id="goneClose" aria-label="閉じる">✕</button></div>
+  <div class="en-body" id="goneList"></div>
+</dialog>
 <div class="dim" id="dim"></div>
 <div class="sheet" id="calSheet" role="dialog" aria-label="日付を選ぶ">
   <div class="grab"><i></i></div>
@@ -660,11 +699,18 @@ document.getElementById('keyForm').addEventListener('submit',e=>{
 });
 // ?demo で開くと、記録の代わりに架空の見本データで動く（友達に見せる用）
 const DEMO=/[?&]demo\b/.test(location.search);
+const DEMO_EX={'胸':[['ベンチプレス',62.5,8],['インクラインダンベルプレス',22,10],['ケーブルフライ',15,12]],'背中':[['デッドリフト',95,5],['ラットプルダウン',50,10],['シーテッドロー',45,10]],'脚':[['スクワット',82.5,6],['レッグプレス',130,10],['レッグカール',35,12]],'肩':[['ショルダープレス',35,8],['サイドレイズ',8,15]],'腕':[['アームカール',25,10],['トライセプスプレスダウン',22.5,12]]};
+function demoTraining(k,part){
+  const wk=Math.floor((parse(k)-parse(k.slice(0,4)+'-01-01'))/604800000);let sets=0;
+  const detail=DEMO_EX[part].map(([n,w,r])=>{const kg=Math.round((w*(1+wk*0.003))/0.5)*0.5;
+    return n+'（通常・回数制）：'+[0,1,2].map(i=>{sets++;return 'セット'+(i+1)+' 重量 '+kg+'kg／回数 '+(r-(i>1?1:0))+'回／RPE '+(7+i)+(i===2&&n==='ケーブルフライ'?'／メモ ドロップ':'');}).join('、');}).join('／');
+  return {sets,detail};
+}
+const demoMem={}; // 見本で入力した内容は、この画面を閉じるまでメモリの中だけに持つ
 function demoMonth(ym){
   let seed=0;for(const ch of ym)seed=(seed*31+ch.charCodeAt(0))>>>0;
   const rnd=()=>{seed=(seed*1664525+1013904223)>>>0;return seed/4294967296;};
-  const now=new Date(),pad2=n=>('0'+n).slice(-2);
-  const today=now.getFullYear()+'-'+pad2(now.getMonth()+1)+'-'+pad2(now.getDate());
+  const pad2=n=>('0'+n).slice(-2),today=jstToday();
   const n=new Date(Date.UTC(+ym.slice(0,4),+ym.slice(5,7),0)).getUTCDate();
   const settings={kcal:2600,p:140,f:70,c:350,weight:68};
   const menu=[['朝食','オートミール・ヨーグルト・バナナ',520,28,12,78],['昼食','鶏むね肉の定食',760,48,18,96],['トレーニング後','プロテイン1杯',130,25,2,4],['夕食','鮭の塩焼き・ご飯・味噌汁',690,38,20,84],['間食','ミックスナッツ30g',180,5,16,6]];
@@ -677,21 +723,21 @@ function demoMonth(ym){
     const ms=menu.filter(()=>rnd()>0.15);
     ms.forEach((m,i)=>meals.push({id:k+'-'+i,date:k,time:'',kind:m[0],content:m[1],kcal:Math.round(m[2]*(0.9+rnd()*0.25)),p:m[3],f:m[4],c:m[5],status:'推定'}));
     w+=(rnd()-0.55)*0.3;const am=Math.round(w*10)/10,pm=Math.round((w+0.6+rnd()*0.3)*10)/10;
-    weights.push({date:k,when:'朝',kg:am,note:''});if(rnd()>0.3)weights.push({date:k,when:'夜',kg:pm,note:''});
+    weights.push({id:'DEMO-A-'+k,date:k,when:'朝',kg:am,note:'起床後'});if(rnd()>0.3)weights.push({id:'DEMO-P-'+k,date:k,when:'夜',kg:pm,note:''});
     const dow=new Date(Date.UTC(+ym.slice(0,4),+ym.slice(5,7)-1,d)).getUTCDay();
     let tr='';
-    if(dow!==0&&dow!==3){const part=parts[(d+dow)%parts.length],sets=12+Math.floor(rnd()*10),min=60+Math.floor(rnd()*4)*15;
-      training.push({date:k,kind:'筋トレ',part,minutes:min,memo:'',sets,detail:part+sets+'セット'});tr=part;}
+    if(dow!==0&&dow!==3){const part=parts[(d+dow)%parts.length],min=60+Math.floor(rnd()*4)*15;
+      const t=demoTraining(k,part);training.push({id:'DEMO-T-'+k,date:k,kind:'筋トレ',part,minutes:min,hours:min/60,start:'18:30',memo:'',sets:t.sets,detail:t.detail});tr=part;}
     if(dow===1)body.push({monday:k,measured:k,weight:am,fat:Math.round((15+rnd()*2)*10)/10,muscle:Math.round((54+rnd())*10)/10,status:'測定済み'});
     const sum=f=>meals.filter(m=>m.date===k).reduce((a,m)=>a+m[f],0);
     days.push({date:k,am,pm:weights.some(x=>x.date===k&&x.when==='夜')?pm:null,kcal:sum('kcal'),p:sum('p'),f:sum('f'),c:sum('c'),meals:ms.length,done:k<today,training:tr,minutes:null,sets:null});
   }
-  const recipes=[{name:'鶏むね肉のトマト煮',ver:2,kcal:420,p:42,f:9,c:38,servings:4,status:'確定'},{name:'プロテインオーツ',ver:1,kcal:380,p:30,f:8,c:48,servings:1,status:'確定'}];
+  const recipes=[{id:'R1',name:'鶏むね肉のトマト煮',ver:2,kcal:420,p:42,f:9,c:38,servings:4,status:'確定'},{id:'R2',name:'プロテインオーツ',ver:1,kcal:380,p:30,f:8,c:48,servings:1,status:'確定'}];
   return {ym,today,settings,meals,weights,training,body,days,recipes};
 }
 async function apiLoad(ym){
   if(PN_STOP())throw new Error(G_STOP_MSG);
-  if(DEMO){const d=demoMonth(ym);return {d,text:JSON.stringify(d)};}
+  if(DEMO){const d=demoMem[ym]||(demoMem[ym]=demoMonth(ym));return {d,text:JSON.stringify(d)};}
   if(GMODE()){
     if(!gSheet&&!gCached()){askKey();throw new Error('Googleでログインしてください');}
     return gLoad(ym);
@@ -785,6 +831,14 @@ const gExBind=gExBoot.bind&&!gExIntent&&!gExBroken?gExBoot.bind:null; // 読み�
 let gExCreateOk=false;try{gExCreateOk=localStorage.getItem(LS_EXCREATE)==='1';}catch(_){}
 if(gExBind)gSheet=gExBind.id;else if(gExIntent||gExBroken)gSheet='';
 const gExLock=()=>!!gExBoot.bind||!!gExIntent||gExBroken;
+// 記録の保存先：確かめてつないだシート、またはこのアプリが作った（本人が使うと選んだ）シート。どちらでもなければ null
+const gDest=()=>gExBind?{id:gExBind.id,year:gExBind.year,title:gExBind.title,own:false}:(!DEMO&&GMODE()&&!gExLock()&&gSheet?{id:gSheet,year:gThisYear(),title:G_TITLE,own:true}:null);
+// この保存先に書いてよい年か。アプリが作ったシートは、年明けに前の年の分も書ける（あとで年別ファイルへ移す）
+const gDestYearOk=(d,k)=>{const y=+String(k).slice(0,4);return y===d.year||(d.own&&y===d.year-1);};
+// 日本時間の今（記録の日付・日時はすべて日本時間。端末の時間帯には左右されない）
+const jstIso=()=>new Date(Date.now()+9*3600000).toISOString();
+const jstToday=()=>jstIso().slice(0,10),jstText=()=>jstIso().slice(0,19).replace('T',' ');
+const gRand=n=>{const a=new Uint8Array(n);crypto.getRandomValues(a);return Array.from(a,b=>'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'[b%32]).join('');};
 // この端末にまだ記録シートがなく、本人が選んでいない（検索・作成をしない）
 const gExWait=()=>!gSheet&&!gExLock()&&!gExCreateOk;
 // 月の保存分のキー：接続先ごとに分け、確かめ中・読めない状態では使わない
@@ -796,15 +850,14 @@ const gExRowOne=url=>{try{const r=new URL(url).searchParams.getAll('ranges');ret
 // - 値は型を明示する：文字列は stringValue、数は有限の numberValue、TRUE は boolValue、日付・日時は日付の数値（serial）。
 //   日付・日時のセルだけ、追加するセルに表示形式（DATE／DATE_TIME）を付ける。式（formulaValue）は送らない。「=」で始まる文章も文字列のまま。
 // - 書き込みは gTrainingSave が持つ一度限りの許可（URLと本文が完全に一致し、本文の形も正しい）のときだけ通す。
-// - 例外は保存済み記録の編集・削除だけ。編集画面が出す一度限りの許可があり、本文が gModBatchOk の形
-//   （トレーニングの1行の書き換え、または1行の削除＋監査ログ1行の追加）に合うときだけ通す。
+// - 例外は、本人が入力画面で保存した記録（食事・体重・トレーニング）1件の追加・訂正・取消・復元と、目標（設定B2:B6）の変更だけ。
+//   records.js が出す一度限りの許可があり、本文が gRecBatchOk の形（対象の1行＋監査ログ1行）に合うときだけ通す。行の削除はしない。
 const G_TR_TAB='トレーニング',G_AU_TAB='監査ログ',G_TR_ID=/^TR-\d{8}-[A-Z0-9]{8}$/;
 const G_AU_HEAD=['イベントID','日時JST','操作','対象タブ','記録ID','変更前JSON','変更後JSON','実行元','結果'];
 let gWriteTicket=null;
-// 編集・削除の許可も一度限り。編集画面が本文を作り終えた直前にだけ出し、ガードが本文の形（gModBatchOk）まで確かめる
-let gModTicket=null;
-const gModTicketSet=(sid,body,tr,au)=>{gModTicket={sid,body,tr,au};};
-const gModTicketClear=()=>{gModTicket=null;};
+// 記録の追加・変更・取消・復元（食事・体重・トレーニング）と目標の変更の許可も一度限り。records.js が本文を作り終えた直前にだけ出し、
+// ガードが本文の形（gRecBatchOk）まで確かめる
+let gRecTicket=null;
 const gSsBase=id=>'https://sheets.googleapis.com/v4/spreadsheets/'+id;
 const gKeys=(o,ks)=>!!o&&typeof o==='object'&&!Array.isArray(o)&&Object.keys(o).sort().join()===ks;
 // 日付・日時の表示形式（追加するセルだけに付ける）
@@ -824,6 +877,8 @@ const gCellOk=(c,kind)=>{
   return (vk[0]==='stringValue'&&typeof v.stringValue==='string'&&v.stringValue.length<=50000)||(vk[0]==='numberValue'&&typeof v.numberValue==='number'&&Number.isFinite(v.numberValue))||(vk[0]==='boolValue'&&typeof v.boolValue==='boolean');
 };
 const G_FIELDS='userEnteredValue,userEnteredFormat.numberFormat';
+// 記録のタブ：列数 n、有効 on、作成 made、更新 upd、日付・日時の列 kind、記録IDの頭 pre
+const G_REC_TABS={'食事':{n:14,on:11,made:12,upd:13,kind:{1:'d',12:'t',13:'t'},pre:'ME'},'体重':{n:8,on:5,made:6,upd:7,kind:{1:'d',6:'t',7:'t'},pre:'WT'},'トレーニング':{n:14,on:8,made:9,upd:10,kind:G_TR_KIND,pre:'TR'}};
 // batchUpdate の本文：appendCells が2件だけ（トレーニング14列・監査9列を各1行）、決めた sheetId へ
 function gBatchOk(b,tk){
   try{
@@ -836,45 +891,45 @@ function gBatchOk(b,tk){
     });
   }catch(_){return false;}
 }
-// 編集・削除の本文：request は2件だけ。2件目は監査ログへの appendCells 1行（9列）で、操作は「変更」か「削除」、対象タブはトレーニング。
-// 1件目が「変更」ならトレーニングの1行（14列・見出し行は除く）の updateCells で、行の記録IDが監査の記録IDと一致すること。
-// 1件目が「削除」ならトレーニングの1行だけの deleteDimension。どちらも変更前JSON（編集は変更後JSONも）を監査に残す形だけを通す
-function gModBatchOk(b,tk){
+// 既存の行を書き直すときのセル：もとの値と表示形式をそのまま残せる（式・ほかの書式は通さない）
+const gCellAny=c=>{
+  if(!c||typeof c!=='object'||Array.isArray(c))return false;
+  const k=Object.keys(c);if(!k.length)return true;
+  if(!('userEnteredValue' in c)||k.some(x=>x!=='userEnteredValue'&&x!=='userEnteredFormat')||!gCellOk({userEnteredValue:c.userEnteredValue}))return false;
+  if(!('userEnteredFormat' in c))return true;
+  const f=c.userEnteredFormat;return gKeys(f,'numberFormat')&&!!f.numberFormat&&Object.keys(f.numberFormat).every(x=>(x==='type'||x==='pattern')&&typeof f.numberFormat[x]==='string');
+};
+// 記録1件の本文：request は2件だけ。1件目は決めたタブの1行（追加＝appendCells、ほか＝見出しを除く1行の updateCells）で、
+// 行の記録IDが許可のIDと同じこと。目標は設定B2:B6の5つの数だけ。2件目は監査ログへの1行で、操作・タブ・ID・イベントIDが許可と同じこと。
+// 行の削除・範囲の拡大・ほかのタブ・式は通さない
+function gRecBatchOk(b,tk){
   try{
     if(!gKeys(b,'requests')||!Array.isArray(b.requests)||b.requests.length!==2)return false;
-    const au=b.requests[1];
-    if(!gKeys(au,'appendCells'))return false;
-    const a=au.appendCells;
-    if(!(gKeys(a,'fields,rows,sheetId')&&a.sheetId===tk.au&&a.fields===G_FIELDS&&Array.isArray(a.rows)&&a.rows.length===1&&gKeys(a.rows[0],'values')&&Array.isArray(a.rows[0].values)&&a.rows[0].values.length===9&&a.rows[0].values.every((c,j)=>gCellOk(c,G_AU_KIND[j]))))return false;
+    const goal=tk.tab==='設定',spec=G_REC_TABS[tk.tab];
+    if(!goal&&!spec)return false;
+    if(!(goal?['変更']:['追加','変更','取消','復元']).includes(tk.op)||tk.sheet===tk.au)return false;
+    const au=b.requests[1];if(!gKeys(au,'appendCells'))return false;
+    const a=au.appendCells,one=x=>Array.isArray(x)&&x.length===1&&gKeys(x[0],'values')&&Array.isArray(x[0].values);
+    if(!gKeys(a,'fields,rows,sheetId')||a.sheetId!==tk.au||a.fields!==G_FIELDS||!one(a.rows))return false;
     const av=a.rows[0].values;
-    const op=gStrOf(av[2]),auId=gStrOf(av[4]);
-    if(gStrOf(av[3])!==G_TR_TAB||!auId||auId.length>64||!gStrOf(av[5]))return false;
+    if(av.length!==9||!av.every((c,j)=>gCellOk(c,G_AU_KIND[j])))return false;
+    if(gStrOf(av[0])!==tk.ev||gStrOf(av[2])!==tk.op||gStrOf(av[3])!==tk.tab||gStrOf(av[4])!==tk.id||!gStrOf(av[6]))return false;
+    if((tk.op==='追加')!==!gStrOf(av[5]))return false; // 追加以外は変更前を必ず残す
     const q=b.requests[0];
-    if(op==='変更'){
-      if(!gStrOf(av[6]))return false;
-      if(!gKeys(q,'updateCells'))return false;
-      const u=q.updateCells;
-      if(!gKeys(u,'fields,range,rows')||u.fields!==G_FIELDS)return false;
-      const r=u.range;
-      if(!gKeys(r,'endColumnIndex,endRowIndex,sheetId,startColumnIndex,startRowIndex'))return false;
-      if(r.sheetId!==tk.tr||r.startColumnIndex!==0||r.endColumnIndex!==14)return false;
-      if(!Number.isInteger(r.startRowIndex)||r.startRowIndex<1||r.endRowIndex!==r.startRowIndex+1)return false;
-      if(!Array.isArray(u.rows)||u.rows.length!==1||!gKeys(u.rows[0],'values')||!Array.isArray(u.rows[0].values)||u.rows[0].values.length!==14)return false;
-      if(!u.rows[0].values.every((c,j)=>gCellOk(c,G_TR_KIND[j])))return false;
-      return gStrOf(u.rows[0].values[0])===auId;
+    if(tk.op==='追加'){
+      if(!gKeys(q,'appendCells'))return false;const r=q.appendCells;
+      return gKeys(r,'fields,rows,sheetId')&&r.sheetId===tk.sheet&&r.fields===G_FIELDS&&one(r.rows)&&r.rows[0].values.length===spec.n&&r.rows[0].values.every((c,j)=>gCellOk(c,spec.kind[j]))&&gStrOf(r.rows[0].values[0])===tk.id;
     }
-    if(op==='削除'){
-      if(!gKeys(q,'deleteDimension'))return false;
-      const dd=q.deleteDimension;
-      if(!gKeys(dd,'range'))return false;
-      const r=dd.range;
-      if(!gKeys(r,'dimension,endIndex,sheetId,startIndex'))return false;
-      if(r.sheetId!==tk.tr||r.dimension!=='ROWS')return false;
-      return Number.isInteger(r.startIndex)&&r.startIndex>=1&&r.endIndex===r.startIndex+1;
-    }
-    return false;
+    if(!gKeys(q,'updateCells'))return false;
+    const u=q.updateCells,r=u.range;
+    if(!gKeys(u,'fields,range,rows')||u.fields!==G_FIELDS||!gKeys(r,'endColumnIndex,endRowIndex,sheetId,startColumnIndex,startRowIndex')||r.sheetId!==tk.sheet)return false;
+    if(goal)return r.startRowIndex===1&&r.endRowIndex===6&&r.startColumnIndex===1&&r.endColumnIndex===2&&Array.isArray(u.rows)&&u.rows.length===5&&u.rows.every(x=>gKeys(x,'values')&&Array.isArray(x.values)&&x.values.length===1&&gKeys(x.values[0],'userEnteredValue')&&gKeys(x.values[0].userEnteredValue,'numberValue')&&Number.isFinite(x.values[0].userEnteredValue.numberValue));
+    if(r.startColumnIndex!==0||r.endColumnIndex!==spec.n||!Number.isInteger(r.startRowIndex)||r.startRowIndex<1||r.endRowIndex!==r.startRowIndex+1||!one(u.rows))return false;
+    const v=u.rows[0].values;
+    return v.length===spec.n&&v.every(gCellAny)&&gCellOk(v[spec.upd],'t')&&gStrOf(v[0])===tk.id;
   }catch(_){return false;}
 }
+const G_ABOUT='https://www.googleapis.com/drive/v3/about?fields=user(displayName,emailAddress)';
 const gExGuard=(url,opt)=>{
   if(PN_STOP())throw new Error(G_STOP_MSG);
   if(!gExLock())return;
@@ -884,13 +939,14 @@ const gExGuard=(url,opt)=>{
     const tk=gWriteTicket;gWriteTicket=null; // 許可は一度だけ（通っても通らなくても消す）
     let ok=false;
     try{ok=!!tk&&!!gExBind&&tk.sid===gExBind.id&&method==='POST'&&url===gSsBase(gExBind.id)+':batchUpdate'&&String(opt.body)===tk.body&&gBatchOk(JSON.parse(String(opt.body)),tk);}catch(_){}
-    if(!ok){ // 編集・削除の許可（こちらも一度限り。通っても通らなくても消す）
-      const mt=gModTicket;gModTicket=null;
-      try{ok=!!mt&&!!gExBind&&mt.sid===gExBind.id&&method==='POST'&&url===gSsBase(gExBind.id)+':batchUpdate'&&String(opt.body)===mt.body&&gModBatchOk(JSON.parse(String(opt.body)),mt);}catch(_){}
+    if(!ok){ // 記録の追加・変更・取消・復元と目標の許可（こちらも一度限り。通っても通らなくても消す）
+      const mt=gRecTicket;gRecTicket=null;
+      try{ok=!!mt&&!!gExBind&&mt.sid===gExBind.id&&method==='POST'&&url===gSsBase(gExBind.id)+':batchUpdate'&&String(opt.body)===mt.body&&gRecBatchOk(JSON.parse(String(opt.body)),mt);}catch(_){}
     }
-    if(!ok)throw new Error('既存の記録シートには、決められた形の追加・編集・削除のほかはアプリから書き込みません');
+    if(!ok)throw Object.assign(new Error('既存の記録シートには、決められた形の追加・訂正・取消のほかはアプリから書き込みません'),{blocked:true});
     return;
   }
+  if(url===G_ABOUT)return; // ログイン中のアカウントの確認（名前とメールだけ。ファイルは見ない）
   const id=gExIntent?gExIntent.id:gExBind?gExBind.id:'';
   const base=gSsBase(id);
   const ok=!!id&&(url.startsWith(base+'?')||(url.startsWith(base+'/values:batchGet?')&&(!gExIntent||gExRowOne(url))));
@@ -1019,14 +1075,16 @@ const gTrLocks=()=>typeof navigator!=='undefined'&&navigator.locks&&typeof navig
 async function gTrainingPrepare(req){
   const ng=m=>({kind:'failed',message:m});
   if(PN_STOP())return ng(G_STOP_MSG);
-  if(!gExBind)return ng('いつもの記録シートにつないでから保存してください（確かめ中・未接続のシートには書きません）');
+  const ds=gDest();
+  if(!ds)return ng('記録シートにつないでから保存してください（確かめ中・未接続のシートには書きません）');
+  if(ds.own&&gTabsP)await gTabsP; // 足りないタブを足し終えてから
   const id=req&&req.id,row=req&&req.row;
-  if(!gTrPayload({v:1,sid:gExBind.id,tr:0,au:1,id,row,eventId:gAuId(id)},true))return ng('保存する内容の形が合わないため、保存していません');
-  if(+row[1].slice(0,4)!==gExBind.year)return ng('この記録シートの年（'+gExBind.year+'年）と日付が合わないため、保存していません');
+  if(!gTrPayload({v:1,sid:ds.id,tr:0,au:1,id,row,eventId:gAuId(id)},true))return ng('保存する内容の形が合わないため、保存していません');
+  if(!gDestYearOk(ds,row[1]))return ng('この記録シートの年（'+ds.year+'年）と日付が合わないため、保存していません');
   let s;
-  try{s=await gTrRead(gExBind.id);}catch(e){return ng('シートを読めなかったため、保存していません（'+(e&&e.status===400?'「'+G_TR_TAB+'」「'+G_AU_TAB+'」のタブを確かめてください':e&&e.message||'通信を確認してください')+'）');}
+  try{s=await gTrRead(ds.id);}catch(e){return ng('シートを読めなかったため、保存していません（'+(e&&e.status===400?'「'+G_TR_TAB+'」「'+G_AU_TAB+'」のタブを確かめてください':e&&e.message||'通信を確認してください')+'）');}
   if(s.narrow||!s.tr||!s.au)return ng(gTrSheetIssue(s,null));
-  const p={v:1,sid:gExBind.id,tr:s.tr.sheetId,au:s.au.sheetId,id,row:row.slice(),eventId:gAuId(id)};
+  const p={v:1,sid:ds.id,tr:s.tr.sheetId,au:s.au.sheetId,id,row:row.slice(),eventId:gAuId(id)};
   if(!gTrPayload(p,true))return ng('タブの番号を確かめられなかったため、保存していません');
   const bad=gTrSheetIssue(s,p);if(bad)return ng(bad);
   if(gTrMatch(s,p)!=='none')return ng('同じ記録IDがすでにシートにあるため、保存していません');
@@ -1039,7 +1097,8 @@ async function gTrainingSave(payload){
   const ng=m=>({kind:'failed',message:m});
   if(PN_STOP())return ng(G_STOP_MSG);
   const p=gTrPayload(payload);
-  if(!gExBind||!p||p.sid!==gExBind.id||+p.row[1].slice(0,4)!==gExBind.year)return ng('保存先のシートか保存する内容が、確定したときと合わないため、送っていません');
+  const ds=gDest();
+  if(!ds||!p||p.sid!==ds.id||!gDestYearOk(ds,p.row[1]))return ng('保存先のシートか保存する内容が、確定したときと合わないため、送っていません');
   const locks=gTrLocks();
   if(!locks)return ng('このブラウザーでは同時の保存を防げないため、送っていません');
   if(gTrSent.has(p.id))return {kind:'unknown',message:G_TR_UNK};
@@ -1078,13 +1137,15 @@ async function gTrainingCheck(payload){
   const unk=m=>({kind:'unknown',message:m});
   if(PN_STOP())return unk(G_STOP_MSG);
   const p=gTrPayload(payload);
-  if(!gExBind||!p||p.sid!==gExBind.id)return unk('保存先のシートが確定したときと違うため、確かめられません。シートを直接確かめてください（送り直しはしません）');
+  const ds=gDest();
+  if(!ds||!p||p.sid!==ds.id)return unk('保存先のシートが確定したときと違うため、確かめられません。シートを直接確かめてください（送り直しはしません）');
   const locks=gTrLocks();
   try{return locks?await locks.request('pn-bridge-save:'+p.sid,{mode:'exclusive'},()=>gTrReadBack(p)):await gTrReadBack(p);}
   catch(_){return unk(G_TR_UNK);}
 }
 // 保存先（入力モジュールの記録文に入れる）。確かめた接続があればそのシート。確かめ中・選択待ちは分からない（null）
 function gExDest(){
+  if(DEMO)return {title:'見本の記録シート',url:'https://docs.google.com/spreadsheets/d/DEMO-physical-note-sample-000/edit'}; // 実在しない。見本ではどこにも送らない
   if(gExBind)return {title:gExBind.title,url:'https://docs.google.com/spreadsheets/d/'+gExBind.id+'/edit'};
   if(gExLock()||!gSheet)return null;
   return {title:G_TITLE,url:'https://docs.google.com/spreadsheets/d/'+gSheet+'/edit'};
@@ -1259,17 +1320,29 @@ function gToken(){
   if(!tap)return Promise.reject(Object.assign(new Error('Googleへの接続が切れました。「再読み込み」を押してください'),{relogin:true}));
   return gRedirect('');
 }
+const gWait=ms=>new Promise(r=>setTimeout(r,ms));
 async function gFetch(url,opt){
   gExGuard(url,opt);
-  const t=await gToken();
-  const res=await fetch(url,Object.assign({},opt,{headers:Object.assign({Authorization:'Bearer '+t},opt&&opt.body?{'Content-Type':'application/json'}:{})}));
-  if(res.status===401){try{localStorage.removeItem(LS_GTOK);}catch(_){}throw Object.assign(new Error('Googleへの接続が切れました。「再読み込み」を押してください'),{relogin:true});}
-  if(res.status===404&&gExLock())throw Object.assign(new Error('記録シートを読めませんでした（見つからないか、アプリに許可されていません）'),{status:404});
-  if(res.status===404&&gSheet&&url.includes('spreadsheets/'+gSheet)){gForget();throw new Error('記録シートが見つかりません。もう一度読み込むと作り直します');}
-  if(!res.ok)throw Object.assign(new Error('Googleとの通信エラー（'+res.status+'）'),{status:res.status});
-  return res.json();
+  const get=!(opt&&opt.method&&opt.method!=='GET');
+  for(let n=0;;n++){
+    const t=await gToken();
+    const ac=new AbortController(),tm=setTimeout(()=>ac.abort(),get?25000:45000);
+    let res,body;
+    try{
+      res=await fetch(url,Object.assign({},opt,{signal:ac.signal,headers:Object.assign({Authorization:'Bearer '+t},opt&&opt.body?{'Content-Type':'application/json'}:{})}));
+      if(res.ok)body=await res.json();
+    }catch(_){throw Object.assign(new Error(navigator.onLine===false?'オフラインです':ac.signal.aborted?'時間がかかりすぎたため中止しました':'通信できませんでした'),{net:true});}
+    finally{clearTimeout(tm);}
+    if(res.ok)return body;
+    // 混み合い・一時的な不調：読み取りだけ、少し待って2回まで試し直す（書き込みは自動で送り直さない）
+    if(get&&(res.status===429||res.status===500||res.status===503)&&n<2){await gWait((n?4000:1500)+Math.random()*800);continue;}
+    if(res.status===401){try{localStorage.removeItem(LS_GTOK);}catch(_){}throw Object.assign(new Error('Googleへの接続が切れました。「再読み込み」を押してください'),{relogin:true});}
+    if(res.status===404&&gExLock())throw Object.assign(new Error('記録シートを読めませんでした（見つからないか、このGoogleアカウントでは開けません）'),{status:404});
+    if(res.status===404&&gSheet&&url.includes('spreadsheets/'+gSheet)){gMissing=true;throw Object.assign(new Error('記録シートが見つかりません。削除したか、別のGoogleアカウントでログインしています。設定からアカウントを確かめてください（自動では作り直しません）'),{status:404});}
+    throw Object.assign(new Error(res.status===429?'Googleが混み合っています。1分ほど待ってからお試しください':res.status===403?'このシートを開く権限がありません。設定からアカウントを確かめてください':'Googleとの通信エラー（'+res.status+'）'),{status:res.status});
+  }
 }
-function gForget(){if(gExLock())return;gSheet='';try{localStorage.removeItem(LS_SHEET);}catch(_){}}
+let gMissing=false; // 記録シートが見つからない（紐づけは本人が選び直すまで消さない）
 // 記録シートの形は、配布元の「フィジカルノート｜テンプレート」と同じ（template.json に写してある）。
 // タブ・見出し・設定・数式・ルール（Muse基本指示・運用仕様）をそのまま作る。個人の記録とレシピは入れない
 let gTpl=null;
@@ -1306,7 +1379,14 @@ async function gFillTabs(id,list){
 const gTabProps=(t,i)=>({title:t.title,index:i,hidden:!!t.hidden,gridProperties:{frozenRowCount:1,rowCount:t.title==='日別集計'?367:1000,columnCount:Math.max(26,(t.rows[0]||[]).length)}});
 // 記録シートを見つける（このアプリが前に作ったもの）。なければテンプレートと同じ形で作る
 let gTabsP=null;
-async function gEnsureSheet(){
+// 同じ端末の別のタブと同時に作らないよう、探す・作るはロックの中で行う
+let gEnsureP=null;
+function gEnsureSheet(){
+  if(gSheet||gExBind||gExIntent||gExBroken||!gExCreateOk)return gEnsureSheet1();
+  if(!gEnsureP){const l=gTrLocks();gEnsureP=(l?l.request('pn-create-sheet',()=>{let id='';try{id=localStorage.getItem(LS_SHEET)||'';}catch(_){}if(id)gSheet=id;return gEnsureSheet1();}):gEnsureSheet1()).finally(()=>{gEnsureP=null;});}
+  return gEnsureP;
+}
+async function gEnsureSheet1(){
   if(gExIntent||gExBroken)throw new Error('いつもの記録シートの確かめが終わっていません。「いつもの記録シートにつなぐ」から確かめてください（別のシートは読まず、作りません）');
   if(gExBind)return gExBind.id;
   if(!gSheet&&!gExCreateOk)throw new Error('記録シートがまだ選ばれていません。「いつもの記録シートにつなぐ」から選んでください（自動では作りません）');
@@ -1325,7 +1405,8 @@ async function gEnsureSheet(){
   }
   gSheet=id;try{localStorage.setItem(LS_SHEET,id);}catch(_){}
   showSheetLink();
-  if(!gTabsP)gTabsP=gEnsureTabs(id).catch(()=>{gTabsP=null;});
+  if(found.files&&found.files[0])await (gTabsP=gEnsureTabs(id).catch(()=>{gTabsP=null;})); // 作りかけなら、読む前に直す
+  else gTabsP=Promise.resolve();
   return id;
 }
 // 前に作ったシート（タブが8つの版）には、足りないタブと設定の続きを足す。記録はそのまま
@@ -1337,6 +1418,12 @@ async function gEnsureTabs(id){
   const have={};(meta.sheets||[]).forEach(x=>{have[x.properties.title]=x.properties.sheetId;});
   const miss=tpl.filter(t=>!(t.title in have));
   const list=[];
+  // 作っている途中で通信が切れて、中身がまったくないタブ（見出しもない）には、ひな形を入れ直す。1つでも値があるタブには触れない
+  const there=tpl.filter(t=>t.title in have);
+  if(there.length){
+    const cur=await gGet(id,there.map(t=>[t.title,'A1:Z3']));
+    there.forEach(t=>{if(!(cur[t.title]||[]).some(gFilled))list.push({t,sid:have[t.title],from:0});});
+  }
   if(miss.length){
     const r=await gFetch('https://sheets.googleapis.com/v4/spreadsheets/'+id+':batchUpdate',{method:'POST',body:JSON.stringify({requests:miss.map(t=>({addSheet:{properties:Object.assign(gTabProps(t,0),{index:undefined})}}))})});
     (r.replies||[]).forEach((x,i)=>list.push({t:miss[i],sid:x.addSheet.properties.sheetId,from:0}));
@@ -1345,7 +1432,7 @@ async function gEnsureTabs(id){
   const st=tpl.find(t=>t.title==='設定');
   if(st&&('設定' in have)){
     const cur=await gGet(id,[['設定','A7:A30']]);
-    if(!(cur['設定']||[]).some(r=>r&&r[0]))list.push({t:st,sid:have['設定'],from:6});
+    if(!(cur['設定']||[]).some(r=>r&&r[0])&&!list.some(x=>x.t===st))list.push({t:st,sid:have['設定'],from:6});
   }
   await gFillTabs(id,list);
   try{localStorage.setItem(LS_TABS,id+':'+G_TABS_VER);}catch(_){}
@@ -1357,7 +1444,7 @@ const G_ALL=[['設定','A2:C6'],['食事','A2:N'],['体重','A2:H'],['トレー�
 const LS_YEARS='pn.app.years';
 let gYears={};try{gYears=JSON.parse(localStorage.getItem(LS_YEARS)||'{}')||{};}catch(_){}
 let gOld={}; // 今年のファイルに残っている前の年の行数 {2026: 120}
-const gThisYear=()=>+(S.today||'').slice(0,4)||new Date().getFullYear();
+const gThisYear=()=>+(S.today||'').slice(0,4)||+jstToday().slice(0,4);
 const gEntryYear=()=>gExBind?gExBind.year:gThisYear(); // 入力モジュールが記録文を作れる年
 const gKey=v=>{const m=String(v==null?'':v).match(/(\d{4})[-\/年.](\d{1,2})[-\/月.](\d{1,2})/);return m?m[1]+'-'+('0'+m[2]).slice(-2)+'-'+('0'+m[3]).slice(-2):'';};
 const gRowYear=(cols,r)=>{for(const c of cols){const k=gKey(r[c]);if(k)return +k.slice(0,4);}return 0;};
@@ -1453,11 +1540,48 @@ async function gRollYear(y){
 async function gReset(withRecipes){
   if(gExLock())throw new Error('既存の記録シートを使う設定のため、リセットはしません');
   const main=await gEnsureSheet();
-  const now=new Date(),st=now.getFullYear()+'-'+pad(now.getMonth()+1)+'-'+pad(now.getDate())+' '+pad(now.getHours())+':'+pad(now.getMinutes());
+  const st=jstText().slice(0,16);
   const bk=await gCopy(main,G_TITLE+' バックアップ（'+st+'）',{pnKind:'backup'});
   if(!bk||!bk.id)throw new Error('バックアップを作れなかったので、記録は消していません');
+  const names=G_REC.map(([t])=>[t,'A2:Z']).concat([['監査ログ','A2:I'],['レシピ','A2:T']]),cnt=o=>names.map(([t])=>(o[t]||[]).filter(gFilled).length).join();
+  const [A,B]=await Promise.all([gGet(main,names),gGet(bk.id,names)]);
+  if(cnt(A)!==cnt(B))throw new Error('バックアップの件数が元のシートと合わないため、記録は消していません');
   const tabs=G_REC.map(([t])=>t).concat(['監査ログ','テスト専用'],withRecipes?['レシピ','レシピ材料']:[]);
   await gFetch('https://sheets.googleapis.com/v4/spreadsheets/'+main+'/values:batchClear',{method:'POST',body:JSON.stringify({ranges:tabs.map(t=>"'"+t+"'!A2:Z")})});
+}
+// 1日分のまとめ。栄養は1件でも未入力があれば合計を出さない（null）
+function gDayRow(d,allM,allW,allT,done){
+  const ms=allM.filter(m=>m.date===d),ts=allT.filter(t=>t.date===d);
+  const tot=f=>ms.length&&ms.every(m=>m[f]!=null&&m[f]>=0)?ms.reduce((a,m)=>a+m[f],0):null;
+  const avg=w=>{const v=allW.filter(x=>x.date===d&&x.when===w).map(x=>x.kg);return v.length?v.reduce((a,x)=>a+x,0)/v.length:null;};
+  const tsum=f=>ts.length&&ts.every(t=>t[f]!=null)?ts.reduce((a,t)=>a+t[f],0):null;
+  return {date:d,am:avg('朝'),pm:avg('夜'),kcal:tot('kcal'),p:tot('p'),f:tot('f'),c:tot('c'),meals:ms.length,done:!!done[d],
+    training:ts.map(t=>t.kind==='オフ'?'オフ':(t.part||'部位未記入')).join(' / '),minutes:tsum('minutes'),sets:tsum('sets')};
+}
+// バックアップから戻す：今のシートにない記録（記録IDで比べる。日次確認は日付）だけを、値と表示形式のまま足す。今ある記録は変えない
+async function gRestore(bk){
+  if(gExLock())throw new Error('既存の記録シートを使う設定のため、復元はしません');
+  if(!gBackups.some(f=>f.id===bk))throw new Error('バックアップが見つかりません');
+  const main=await gEnsureSheet(),tabs=G_REC.map(([t])=>t).concat(['レシピ','レシピ材料','監査ログ']);
+  const read=async id=>{
+    const r=await gFetch(gSsBase(id)+'?'+tabs.map(t=>'ranges='+encodeURIComponent("'"+t+"'!A1:Z")).join('&')+'&fields='+encodeURIComponent('sheets(properties(sheetId,title),data(rowData(values(userEnteredValue,userEnteredFormat.numberFormat))))'));
+    const o={};(r.sheets||[]).forEach(s=>{o[s.properties.title]={sheetId:s.properties.sheetId,rows:((s.data||[])[0]&&s.data[0].rowData||[]).map(x=>x.values||[]).filter(x=>x.some(gHas))};});return o;
+  };
+  const key=(t,r)=>t==='レシピ'?[r[0],r[2]].map(c=>gHas(c)?JSON.stringify(c.userEnteredValue):'').join('|'):t==='レシピ材料'?r.map(c=>gHas(c)?JSON.stringify(c.userEnteredValue):'').join('|'):gHas(r[0])?JSON.stringify(r[0].userEnteredValue):'';
+  const [B,M]=await Promise.all([read(bk),read(main)]),reqs=[];let n=0;
+  if(tabs.some(t=>B[t]&&!M[t]))throw new Error('今のシートのタブが足りないため、戻していません');
+  const keep=c=>{if(!gHas(c))return {};const o={userEnteredValue:c.userEnteredValue},nf=c.userEnteredFormat&&c.userEnteredFormat.numberFormat;if(nf)o.userEnteredFormat={numberFormat:nf};return o;};
+  const want={};
+  tabs.forEach(t=>{if(!B[t])return;const have=new Set(M[t].rows.slice(1).map(r=>key(t,r)));
+    const add=B[t].rows.slice(1).filter(r=>key(t,r)&&!have.has(key(t,r)));want[t]=add.map(r=>key(t,r));
+    if(!add.length)return;if(t!=='監査ログ')n+=add.length;
+    reqs.push({appendCells:{sheetId:M[t].sheetId,rows:add.map(r=>({values:r.map(keep)})),fields:G_FIELDS}});});
+  if(!n)return 0;
+  reqs.push({appendCells:{sheetId:M['監査ログ'].sheetId,rows:[{values:[gCV('EV-RESTORE-'+gRand(8)),gDV(gSerialTime(jstText()),'t'),gCV('復元'),gCV('すべて'),gCV('バックアップ'),{},gCV(JSON.stringify({backup:bk,count:n})),gCV('アプリ'),gCV('成功')]}],fields:G_FIELDS}});
+  await gFetch(gSsBase(main)+':batchUpdate',{method:'POST',body:JSON.stringify({requests:reqs})});
+  const C=await read(main);
+  if(tabs.some(t=>want[t]&&(()=>{const have=new Set(C[t].rows.slice(1).map(r=>key(t,r)));return want[t].some(k=>!have.has(k));})()))throw new Error('戻したあとの確かめで、足りない記録がありました。もう一度押すと、足りない分だけ足します');
+  return n;
 }
 function gMonth(R,ym){
   const key=gKey;
@@ -1469,26 +1593,20 @@ function gMonth(R,ym){
   const settings={kcal:num(st[0]),p:num(st[1]),f:num(st[2]),c:num(st[3]),weight:num(st[4])};
   const allM=[],allW=[],allT=[],done={},body=[];
   (R['食事']||[]).forEach((r,i)=>{const d=key(r[1]);if(!inY(d)||!valid(r[11]))return;
-    allM.push({id:str(r[0])||'食事'+(i+2),date:d,time:str(r[2]).slice(0,5),kind:str(r[3]),content:str(r[4]),kcal:num(r[5]),p:num(r[6]),f:num(r[7]),c:num(r[8]),status:str(r[10])});});
-  (R['体重']||[]).forEach(r=>{const d=key(r[1]);if(!inY(d)||!valid(r[5])||num(r[3])==null)return;allW.push({date:d,when:str(r[2])||'朝',kg:num(r[3]),note:str(r[4])});});
+    allM.push({id:str(r[0])||'食事'+(i+2),date:d,time:str(r[2]).slice(0,5),kind:str(r[3]),content:str(r[4]),kcal:num(r[5]),p:num(r[6]),f:num(r[7]),c:num(r[8]),status:str(r[10]),basis:str(r[9])});});
+  (R['体重']||[]).forEach(r=>{const d=key(r[1]);if(!inY(d)||!valid(r[5])||num(r[3])==null)return;allW.push({id:str(r[0]),date:d,when:str(r[2])||'朝',kg:num(r[3]),note:str(r[4])});});
   (R['トレーニング']||[]).forEach(r=>{const d=key(r[1]);if(!inY(d)||!valid(r[8]))return;
-    allT.push({date:d,kind:str(r[2])||'トレーニング',part:str(r[3]),minutes:num(r[4]),hours:num(r[5]),start:str(r[6]).slice(0,5),memo:str(r[7]),sets:num(r[12]),detail:str(r[13])});});
+    allT.push({id:str(r[0]),date:d,kind:str(r[2])||'トレーニング',part:str(r[3]),minutes:num(r[4]),hours:num(r[5]),start:str(r[6]).slice(0,5),memo:str(r[7]),sets:num(r[12]),detail:str(r[13])});});
   (R['月曜体組成']||[]).forEach(r=>{const d=key(r[1])||key(r[2]);if(!inYm(d)||!valid(r[13]))return;
     body.push({monday:d,measured:key(r[2]),weight:num(r[3]),fat:num(r[4]),muscle:num(r[5]),skeletal:num(r[6]),visceral:num(r[7]),bmr:num(r[8]),water:num(r[9]),waist:num(r[10]),status:str(r[12])});});
   (R['日次確認']||[]).forEach(r=>{const d=key(r[0]);const v=str(r[1]).trim().toUpperCase();if(d&&(r[1]===true||v==='TRUE'||v==='完了'))done[d]=true;});
   const days=[],n=new Date(Date.UTC(+year,+ym.slice(5,7),0)).getUTCDate();
-  for(let i=1;i<=n;i++){const d=ym+'-'+('0'+i).slice(-2);
-    const ms=allM.filter(m=>m.date===d),ts=allT.filter(t=>t.date===d);
-    const tot=f=>ms.length&&ms.every(m=>m[f]!=null&&m[f]>=0)?ms.reduce((a,m)=>a+m[f],0):null;
-    const avg=w=>{const v=allW.filter(x=>x.date===d&&x.when===w).map(x=>x.kg);return v.length?v.reduce((a,x)=>a+x,0)/v.length:null;};
-    const tsum=f=>ts.length&&ts.every(t=>t[f]!=null)?ts.reduce((a,t)=>a+t[f],0):null;
-    days.push({date:d,am:avg('朝'),pm:avg('夜'),kcal:tot('kcal'),p:tot('p'),f:tot('f'),c:tot('c'),meals:ms.length,done:!!done[d],
-      training:ts.map(t=>t.kind==='オフ'?'オフ':(t.part||'部位未記入')).join(' / '),minutes:tsum('minutes'),sets:tsum('sets')});}
+  for(let i=1;i<=n;i++)days.push(gDayRow(ym+'-'+('0'+i).slice(-2),allM,allW,allT,done));
   const latest={};
   (R['レシピ']||[]).forEach(r=>{if(!r[1]||!valid(r[17]))return;const id=str(r[0])||str(r[1]),ver=num(r[2])||1,sv=num(r[3]);
     const per=(one,all)=>num(one)!=null?num(one):(num(all)!=null&&sv>0?num(all)/sv:null);
     if(!latest[id]||latest[id].ver<ver)latest[id]={id,name:str(r[1]),ver,servings:sv,kcal:per(r[10],r[6]),p:per(r[11],r[7]),f:per(r[12],r[8]),c:per(r[13],r[9]),status:str(r[14])};});
-  const now=new Date(),today=now.getFullYear()+'-'+('0'+(now.getMonth()+1)).slice(-2)+'-'+('0'+now.getDate()).slice(-2);
+  const today=jstToday();
   return {ym,today,settings,meals:allM.filter(m=>inYm(m.date)),weights:allW.filter(w=>inYm(w.date)),training:allT.filter(t=>inYm(t.date)),body,days,recipes:Object.keys(latest).map(k=>latest[k])};
 }
 async function gLoad(ym){
@@ -1522,7 +1640,7 @@ document.getElementById('museOpen').addEventListener('click',e=>{
   window.open(url,'_blank','noopener');
 });
 // 設定
-function openSet(){document.getElementById('setMuse').value=museUrl();document.getElementById('setErr').textContent='';document.getElementById('setPanel').hidden=false;}
+function openSet(){document.getElementById('setMuse').value=museUrl();document.getElementById('setErr').textContent='';document.getElementById('exMsg2').textContent='';document.getElementById('setPanel').hidden=false;if(!DEMO)paintAccount();}
 // 接続パネル：今の接続先・確かめ中の選択・Museの保存先の確認を出す
 function paintEx(){
   const now=document.getElementById('exNow'),op=document.getElementById('exOpen');
@@ -1535,7 +1653,7 @@ function paintEx(){
   document.getElementById('exMuseBtn').hidden=!gExBind;
   document.getElementById('exPickBox').hidden=!gExIntent;
   document.getElementById('exCancel').hidden=!gExCanCancel();
-  document.getElementById('exCreateBox').hidden=!gExWait();
+  document.getElementById('exCreateBox').hidden=!(gExWait()||gMissing);document.getElementById('exGo').classList.toggle('sub',gExWait()||gMissing);
   if(gExIntent&&!document.getElementById('exUrl').value){document.getElementById('exUrl').value=gExIntent.id;document.getElementById('exYear').value=gExIntent.year;}
 }
 function openEx(){document.getElementById('keyPanel').hidden=true;document.getElementById('setPanel').hidden=true;paintEx();document.getElementById('exPanel').hidden=false;}
@@ -1558,7 +1676,9 @@ document.getElementById('exPick').addEventListener('click',()=>{try{gExPickStart
 document.getElementById('exMuseBtn').addEventListener('click',()=>{document.getElementById('exPanel').hidden=true;openMuse();});
 document.getElementById('exCancel').addEventListener('click',()=>{try{gExCancel();}catch(e){document.getElementById('exErr').textContent=e.message;}});
 document.getElementById('exCreate').addEventListener('click',()=>{
-  try{localStorage.setItem(LS_EXCREATE,'1');if(localStorage.getItem(LS_EXCREATE)!=='1')throw 0;}catch(_){document.getElementById('exErr').textContent='この端末に選択を保存できませんでした';return;}
+  if(gMissing&&!confirm('今の記録シートとの紐づけを外して、今ログインしているアカウントの記録シートを使います。よろしいですか？'))return;
+  try{if(gMissing){localStorage.removeItem(LS_SHEET);localStorage.removeItem('pn.app.months');localStorage.removeItem(LS_YEARS);localStorage.removeItem(LS_TABS);}
+    localStorage.setItem(LS_EXCREATE,'1');if(localStorage.getItem(LS_EXCREATE)!=='1')throw 0;}catch(_){document.getElementById('exErr').textContent='この端末に選択を保存できませんでした';return;}
   location.reload();
 });
 document.getElementById('exClose').addEventListener('click',()=>{document.getElementById('exPanel').hidden=true;});
@@ -1600,7 +1720,7 @@ function paintMng(){
     document.getElementById('rollText').textContent='';
     rb.hidden=true;
   }
-  document.getElementById('mngBk').innerHTML=gBackups.length?'リセット前のバックアップ：'+gBackups.map(f=>`<br><a href="https://docs.google.com/spreadsheets/d/${esc(f.id)}/edit" target="_blank" rel="noopener">${esc(f.name)}</a>`).join(''):'';
+  document.getElementById('mngBk').innerHTML=gBackups.length?'リセット前のバックアップ：'+gBackups.map(f=>`<span class="bkrow"><a href="https://docs.google.com/spreadsheets/d/${esc(f.id)}/edit" target="_blank" rel="noopener">${esc(f.name)}</a><button type="button" class="sub" data-restore="${esc(f.id)}">ここから戻す</button></span>`).join(''):'';
   document.getElementById('rsGo').disabled=mngBusy||document.getElementById('rsIn').value.trim()!=='リセット';
 }
 async function openMng(){
@@ -1632,15 +1752,24 @@ document.getElementById('rsGo').addEventListener('click',async()=>{
   catch(err){mngMsg('','リセットできませんでした（'+(err&&err.message||err)+'）');}
   mngBusy=false;paintMng();
 });
+document.getElementById('mngBk').addEventListener('click',async e=>{
+  const b=e.target.closest('button[data-restore]');if(!b||mngBusy)return;
+  if(!confirm('このバックアップにあって、今のシートにない記録を戻します。今ある記録は変えません。戻しますか？'))return;
+  mngBusy=true;b.disabled=true;mngMsg('記録を戻しています…（閉じずにお待ちください）');
+  try{const n=await gRestore(b.dataset.restore);mngReload();mngMsg(n?n+'件の記録を戻しました（読み戻して確かめました）。':'戻す記録はありませんでした。');}
+  catch(err){mngMsg('','戻せませんでした（'+(err&&err.message||err)+'）');}
+  mngBusy=false;paintMng();
+});
 // 日ごとの画面の上に出すお知らせ：前の年を見ているとき／前の年の記録が今年のファイルに残っているとき
 function paintYearBar(){
   const bar=document.getElementById('yearBar'),t=document.getElementById('yearText'),b=document.getElementById('yearBtn');if(!bar)return;
   const ty=gThisYear(),old=Object.keys(gOld).map(Number).sort((a,b)=>a-b);
-  if(S.year&&S.year!==ty){t.textContent=S.year+'年の記録を見ています';b.textContent='今年に戻る';b.dataset.go='today';bar.hidden=false;}
+  if(gExBind&&gExBind.year<ty){t.textContent=gExBind.year+'年の記録シートです。'+ty+'年のシートにつなぐと記録できます';b.textContent='つなぐ';b.dataset.go='ex';bar.hidden=false;}
+  else if(S.year&&S.year!==ty){t.textContent=S.year+'年の記録を見ています';b.textContent='今年に戻る';b.dataset.go='today';bar.hidden=false;}
   else if(GMODE()&&old.length){t.textContent=old[0]+'年の記録を、年ごとのファイルに移せます';b.textContent='移す';b.dataset.go='mng';bar.hidden=false;}
   else bar.hidden=true;
 }
-document.getElementById('yearBtn').addEventListener('click',e=>{if(e.currentTarget.dataset.go==='mng')openMng();else setYear(gThisYear());});
+document.getElementById('yearBtn').addEventListener('click',e=>{const go=e.currentTarget.dataset.go;if(go==='mng')openMng();else if(go==='ex')openEx();else setYear(gThisYear());});
 if(GCLIENT&&!DEMO){
   document.getElementById('gBox').hidden=false;
   document.getElementById('gBtn').addEventListener('click',gStart);
@@ -1792,7 +1921,7 @@ let paintRaf=0;
 function schedulePaint(){if(!paintRaf)paintRaf=requestAnimationFrame(()=>{paintRaf=0;paintAll();});}
 let saveT=0;
 function saveCache(){
-  if(!LSM)return;clearTimeout(saveT);
+  if(!LSM||window.pnLoggedOut)return;clearTimeout(saveT);
   saveT=setTimeout(()=>{try{const o={};Object.keys(S.raw).filter(ym=>ym.slice(0,4)===S.today.slice(0,4)).forEach(ym=>o[ym]=S.raw[ym]);localStorage.setItem(LSM,JSON.stringify(o));localStorage.removeItem(LS_OLD);}catch(_){}},400);
 }
 // 読み込みは同時に2件まで。今見ている月を先に、となりの月は後回し
@@ -1885,13 +2014,14 @@ function paintDay(){
   $('wGoal').textContent='目標 '+fmt1(st.weight)+' kg';
   $('wAm').textContent=row.am!=null?fmt1(row.am)+' kg':'未記録';
   $('wPm').textContent=row.pm!=null?fmt1(row.pm)+' kg':'未記録';
+  [['wAmN','朝',row.am],['wPmN','夜',row.pm]].forEach(([i,w,v])=>{const x=d.weights.find(y=>y.date===k&&y.when===w);$(i).textContent=v==null?'＋ 記録':x&&x.note||'';});
   const tr=d.training.filter(t=>t.date===k);
   teList=tr;
   $('train').innerHTML=tr.length?tr.map((t,i)=>trainDayHtml(t,i)).join(''):'<div class="empty">記録なし</div>';
-  $('mealTitle').textContent='食事（'+meals.length+'件）';
+  $('mealTitle').textContent='食事（'+meals.length+'件）';paintStart();paintYearBar();
   $('meals').innerHTML=meals.length?meals.map(mealItem).join(''):'<div class="empty">この日の食事はまだ記録されていません</div>';
 }
-function mealItem(m){return `<div class="item"><span class="tag ${kindTag(m.kind)}">${esc(m.kind)}</span><div class="body">${esc(m.content)}<small class="num">P ${fmt(m.p)} / F ${fmt(m.f)} / C ${fmt(m.c)}${m.status?' ・'+esc(m.status):''}${m.time?' ・'+esc(m.time):''}</small></div><span class="k num">${fmt(m.kcal)}</span></div>`;}
+function mealItem(m){return `<button type="button" class="item" data-meal="${esc(m.id)}"><span class="tag ${kindTag(m.kind)}">${esc(m.kind)}</span><div class="body">${esc(m.content)}<small class="num">P ${fmt(m.p)} / F ${fmt(m.f)} / C ${fmt(m.c)}${m.status?' ・'+esc(m.status):''}${m.time?' ・'+esc(m.time):''}</small></div><span class="k num">${fmt(m.kcal)}</span></button>`;}
 function drawWeek(){
   const k=S.date,start=addDays(k,-parse(k).getUTCDay());
   const keys=[...Array(7)].map((_,i)=>addDays(start,i));
@@ -1943,7 +2073,7 @@ function drawCal(){
 // ---------- 記録一覧 ----------
 function paintList(){
   const ym=S.listYm;$('listMonth').textContent=ymLabel(ym);
-  $('tabs').innerHTML=TYPES.map(t=>`<button data-t="${t}" class="${t===S.type?'on':''}">${t}</button>`).join('');
+  $('tabs').innerHTML=TYPES.map(t=>`<button data-t="${t}" class="${t===S.type?'on':''}" aria-pressed="${t===S.type}">${t}</button>`).join('');
   const sb=$('sortBtn');sb.textContent=S.desc?'↓ 新しい順':'↑ 古い順';sb.classList.toggle('off',S.type==='選択日の食事'||S.type==='レシピ'||S.type==='種目別');
   const byDate=(a,b)=>a<b?(S.desc?1:-1):a>b?(S.desc?-1:1):0;
   const body=$('listBody');
@@ -1966,7 +2096,7 @@ function paintList(){
     html=ks.length?ks.map(k=>card(dayLabel(k),by[k].map(mealItem).join(''),'合計 '+fmt(by[k].reduce((a,m)=>a+(m.kcal||0),0))+' kcal')).join(''):card('食事',none);
   }else if(S.type==='朝夜体重'){
     const ws=d.weights.slice().sort((a,b)=>byDate(a.date,b.date)||(a.when==='朝'?-1:1));
-    html=card('朝夜体重',ws.length?ws.map(w=>`<div class="item"><span class="tag ${w.when==='朝'?'p':''}">${esc(w.when)}</span><div class="body">${dayLabel(w.date)}${w.note?'<small>'+esc(w.note)+'</small>':''}</div><span class="k num">${fmt1(w.kg)} kg</span></div>`).join(''):none,'目標 '+fmt1(d.settings.weight)+' kg');
+    html=card('朝夜体重',ws.length?ws.map(w=>`<button type="button" class="item" data-wid="${esc(w.id||'')}"><span class="tag ${w.when==='朝'?'p':''}">${esc(w.when)}</span><div class="body">${dayLabel(w.date)}${w.note?'<small>'+esc(w.note)+'</small>':''}</div><span class="k num">${fmt1(w.kg)} kg</span></button>`).join(''):none,'目標 '+fmt1(d.settings.weight)+' kg');
   }else if(S.type==='月曜体組成'){
     html=card('月曜体組成',d.body.length?d.body.slice().sort((a,b)=>byDate(a.monday,b.monday)).map(b=>`<div class="item"><span class="tag b">${esc(b.status||'—')}</span><div class="body">対象 ${dayLabel(b.monday)}<small class="num">体重 ${fmt1(b.weight)} kg ・体脂肪率 ${fmt1(b.fat)} % ・筋肉量 ${fmt1(b.muscle)} kg${b.measured?' ・測定 '+dayLabel(b.measured):''}</small></div></div>`).join(''):none);
   }else if(S.type==='レシピ'){
@@ -1990,7 +2120,7 @@ function trainDayHtml(t,i){
       +e.sets.map((x,i)=>'<li><span>'+esc(trCompactSet(e,x,i))+'</span></li>').join('')+'</ul></div>').join('')
       :(t.detail?'<p class="trdetail">'+esc(t.detail)+'</p>':''))
     +(t.memo?'<p class="trmemo">'+esc(t.memo)+'</p>':'')
-    +(!DEMO&&!isOff?'<div class="tredit-row"><button type="button" class="tredit-open" data-tedit="'+i+'">編集</button></div>':'')
+    +'<div class="tredit-row"><button type="button" class="tredit-open" data-tedit="'+i+'">編集</button></div>'
     +'</div>';
 }
 // ---------- トレーニング記録の表示（ここから） ----------
@@ -2105,7 +2235,7 @@ function trVolSession(t,dayW){
   return any?tot:null;
 }
 // ---------- 種目別の推移（ここから） ----------
-let exSel=null;
+let exSel=null,exMetric='rm';
 function exCollect(){
   const map=new Map();
   for(let ym=S.year+'-01';ym<=S.listYm;ym=addMonth(ym,1)){
@@ -2114,11 +2244,12 @@ function exCollect(){
     d.training.forEach(t=>{
       if(t.kind==='オフ'||!t.detail)return;const ex=trParse(t.detail);if(!ex)return;
       ex.forEach(e=>{
-        const rec={date:t.date,kind:e.kind,mode:e.mode,raw:e,topW:null,topRM:null,topR:null,totSec:null};
+        const rec={date:t.date,kind:e.kind,mode:e.mode,raw:e,topW:null,topRM:null,topR:null,totSec:null,vol:null};
         e.sets.forEach(x=>{const n=trSetNums(e,x,dayW[t.date]);
           if(n.r!=null&&(rec.topR==null||n.r>rec.topR))rec.topR=n.r;
           if(n.w!=null&&(rec.topW==null||n.w>rec.topW))rec.topW=n.w;
           if(n.w!=null&&n.r!=null&&e.kind==='通常'){const rm=trRM(n.w+'kg',n.r+'回');if(rm!=null&&(rec.topRM==null||rm>rec.topRM))rec.topRM=rm;}
+          if(n.w!=null&&n.r!=null&&e.mode==='回数制')rec.vol=(rec.vol||0)+n.w*n.r;
           if(n.sec!=null)rec.totSec=(rec.totSec||0)+n.sec;});
         if(!map.has(e.name))map.set(e.name,[]);
         map.get(e.name).push(rec);});
@@ -2132,14 +2263,15 @@ function exListHtml(){
   if(!names.length)return '<div class="card"><h3><span>種目別</span></h3><div class="empty">種目別の記録はまだありません</div></div>';
   if(!exSel||!map.has(exSel))exSel=names[0];
   const recs=map.get(exSel).slice().sort((a,b)=>a.date<b.date?-1:1);
-  const metric=recs.some(r=>r.topRM!=null)?'rm':recs.some(r=>r.topR!=null)?'reps':'time';
-  const val=r=>metric==='rm'?r.topRM:metric==='reps'?r.topR:r.totSec;
+  const M={rm:['推定1RM','kg',r=>r.topRM],w:['最大重量','kg',r=>r.topW],reps:['最大回数','回',r=>r.topR],vol:['ボリューム','kg',r=>r.vol],time:['合計時間','',r=>r.totSec]};
+  const can=Object.keys(M).filter(k=>recs.some(r=>M[k][2](r)!=null)&&(k!=='w'||recs.some(r=>r.kind==='通常')));
+  const metric=can.includes(exMetric)?exMetric:can[0]||'reps',val=M[metric][2];
   const byD={};recs.forEach(r=>{const v=val(r);if(v!=null&&(byD[r.date]==null||v>byD[r.date]))byD[r.date]=v;});
   const dates=Object.keys(byD).sort(),vs=dates.map(k=>byD[k]);
-  const unit=metric==='rm'?'kg':metric==='reps'?'回':'';
-  const fmtV=v=>metric==='time'?Math.floor(v/60)+':'+String(v%60).padStart(2,'0'):(Math.round(v*10)/10)+unit;
+  const unit=M[metric][1];
+  const fmtV=v=>metric==='time'?Math.floor(v/60)+':'+String(v%60).padStart(2,'0'):(metric==='vol'?fmt(v):Math.round(v*10)/10)+unit;
   const W=330,H=170,L=34,R=8,T=10,B=22;
-  let lo=Math.min(...vs),hi=Math.max(...vs);if(lo===hi){lo-=1;hi+=1;}
+  let lo=vs.length?Math.min(...vs):0,hi=vs.length?Math.max(...vs):1;if(lo===hi){lo-=1;hi+=1;}
   const pv=(hi-lo)*0.15;lo-=pv;hi+=pv;
   const X=i=>dates.length===1?L+(W-L-R)/2:L+(W-L-R)*(i/(dates.length-1));
   const Y=v=>T+(H-T-B)*(1-(v-lo)/(hi-lo));
@@ -2150,21 +2282,23 @@ function exListHtml(){
   if(vs.length>1)s+='<polyline fill="none" stroke="#6a4c9c" stroke-width="2.2" stroke-linejoin="round" points="'+vs.map((v,i)=>X(i)+','+Y(v)).join(' ')+'"/>';
   s+=vs.map((v,i)=>'<circle cx="'+X(i)+'" cy="'+Y(v)+'" r="3.2" fill="#6a4c9c"/>').join('');
   const latest=vs[vs.length-1],best=Math.max(...vs);
-  const stat=metric==='rm'?'推定1RM':metric==='reps'?'最大回数':'合計時間';
+  const stat=M[metric][0];
   let h='<div class="card"><h3><span>種目別</span><span class="num">'+recs.length+'回</span></h3>'
     +'<div class="trchips">'+names.map(n=>'<button type="button" class="trchip exchip'+(n===exSel?' on':'')+'" data-ex="'+esc(n)+'">'+esc(n)+'</button>').join('')+'</div>'
-    +'<p class="trmeta num">'+stat+'：最大 '+fmtV(best)+' ・ 直近 '+fmtV(latest)+'</p></div>';
+    +'<div class="seg exseg" role="group" aria-label="見る値">'+can.map(k=>'<button type="button" data-exm="'+k+'" aria-pressed="'+(k===metric)+'">'+M[k][0]+'</button>').join('')+'</div>'
+    +(vs.length?'<p class="trmeta num">最大 '+fmtV(best)+' ・ 直近 '+fmtV(latest)+'</p>':'')+(metric==='rm'?'<p class="note">重量×回数（1〜30回）からの推定値です</p>':'')+'</div>';
   h+='<div class="card"><h3><span>'+esc(exSel)+'</span><span class="num">'+stat+'</span></h3>'
     +'<svg viewBox="0 0 '+W+' '+H+'" width="100%" role="img" aria-label="'+esc(exSel)+'の'+stat+'の推移">'+s+'</svg></div>';
   h+='<div class="card"><h3><span>記録</span></h3>'+recs.slice().reverse().map(r=>'<div class="trex"><p class="trexname">'+dayLabel(r.date)+'</p><ul class="trsets num">'
     +r.raw.sets.map((x,i)=>'<li><span>set '+(i+1)+'：'+esc(trSetText(r.raw,x))+'</span>'+(trMemo(x)?'<span class="trnote">'+TR_MEMO_ICON+esc(trMemo(x))+'</span>':'')+'</li>').join('')+'</ul></div>').join('')+'</div>';
   return h;
 }
-document.addEventListener('click',e=>{const b=e.target.closest?e.target.closest('[data-ex]'):null;if(b){exSel=b.dataset.ex;paintList();}});
+document.addEventListener('click',e=>{const b=e.target.closest?e.target.closest('[data-ex]'):null;if(b){exSel=b.dataset.ex;paintList();}
+  const m=e.target.closest?e.target.closest('[data-exm]'):null;if(m){exMetric=m.dataset.exm;paintList();}});
 // ---------- 種目別の推移（ここまで） ----------
 // ---------- トレーニング記録の編集（ここから） ----------
 // 保存済みの記録をシート上で直接直す（開始・終了時刻、部位、メモ）。
-// 対象の行は日付・内訳・部位・開始・メモが全部一致する1行だけに限定し、特定できなければ何もしない。
+// 対象の行は記録IDで1行だけに特定し、開いたときと内容が変わっていたら何もしない（保存は records.js の recWrite）。
 // 書き込みは行の更新＋監査ログへの「変更」追加を1回にまとめ、読み戻して確かめてから完了とする。
 let teList=[],teCur=null;
 const te$=id=>document.getElementById(id);
@@ -2173,7 +2307,7 @@ function teAddMin(hm,min){const p=String(hm).split(':');const s=(+p[0])*60+(+p[1
 let teDelArm=false;
 function teOpen(i){
   const t=teList[i];if(!t)return;teCur=t;
-  teDelArm=false;const db=te$('teDelete');db.classList.remove('armed');db.textContent='この記録を削除';
+  teDelArm=false;const db=te$('teDelete');db.classList.remove('armed');db.textContent='この記録を取り消す';
   te$('teDate').textContent=dayLabel(t.date)+' ・ '+(t.kind||'トレーニング');
   te$('teStart').value=t.start||'';
   te$('teEnd').value=(t.start&&t.minutes!=null)?teAddMin(t.start,t.minutes):'';
@@ -2185,11 +2319,19 @@ function teOpen(i){
     if(parsed)teEx=parsed.map(e=>({name:e.name,kind:e.kind,mode:e.mode,sets:e.sets.map(x=>teParseFrag(e,x))}));
   }
   else if(!t.detail&&t.kind!=='オフ')teEx=[]; // 内訳が空の記録にも、種目を足せる
+  te$('trEdit').classList.toggle('off',t.kind==='オフ');
   teRenderSets();
   te$('teMsg').textContent='';
+  teBack=document.activeElement;
   te$('trEdit').classList.remove('hide');
+  teSnap=teState();
+  te$('trEditTitle').focus();
 }
-function teClose(){te$('trEdit').classList.add('hide');teCur=null;}
+let teSnap='',teBack=null;
+const teState=()=>JSON.stringify([te$('teStart').value,te$('teEnd').value,te$('tePart').value,te$('teMemo').value,teEx]);
+function teClose(){te$('trEdit').classList.add('hide');teCur=null;if(teBack&&teBack.isConnected)teBack.focus();teBack=null;}
+// 画面の外を押した・キャンセル：直した内容があれば、捨ててよいか確かめる
+function teAsk(){if(teState()!==teSnap&&!confirm('直した内容を保存せずに閉じますか？'))return;teClose();}
 // ---------- セット内訳の編集 ----------
 // 内訳テキストを項目（ラベル＋値）へ分解し、値を直して同じ書式へ戻す。単位は値から外して持ち、戻すときに付け直す。
 // 分からない断片は raw のまま保持し、編集対象にしない（書式を壊さないため）。
@@ -2298,7 +2440,7 @@ function teRenderSets(){
   box.appendChild(ax);
 }
 // 入力画面から「この日の記録に続きを追加」を開く：保存済みのその日の記録を最新の状態で読み直し、既存の編集ダイアログ（同じ記録ID・監査ログ付き・原子的バッチ）で種目の追加欄を開く
-window.pnCanAppend=()=>!DEMO&&!!gExBind;
+window.pnCanAppend=()=>DEMO||!!gDest();
 window.pnAppendToDay=async function(date){
   if(!window.pnCanAppend())return {ok:false,msg:'この表示では編集できません'};
   if(!/^\d{4}-\d{2}-\d{2}$/.test(String(date||''))||!inYear(ymOf(date)))return {ok:false,msg:'日付を確認してください'};
@@ -2316,10 +2458,10 @@ document.addEventListener('click',e=>{
   const b=e.target&&e.target.closest?e.target.closest('[data-tedit]'):null;
   if(b){teOpen(+b.dataset.tedit);return;}
   if(!e.target||!e.target.id)return;
-  if(e.target.id==='teCancel'||e.target.id==='trEdit')teClose();
+  if(e.target.id==='teCancel'||e.target.id==='trEdit')teAsk();
   else if(e.target.id==='teSave')teSave();
   else if(e.target.id==='teDelete'){
-    if(!teDelArm){teDelArm=true;const db=te$('teDelete');db.classList.add('armed');db.textContent='もう一度押すと削除';}
+    if(!teDelArm){teDelArm=true;const db=te$('teDelete');db.classList.add('armed');db.textContent='もう一度押すと取り消し';}
     else teDelete();
   }
 });
@@ -2328,15 +2470,17 @@ function teKeepCell(c){
   if(!gHas(c))return {};
   const uv=c.userEnteredValue,out={userEnteredValue:{}};
   ['stringValue','numberValue','boolValue'].forEach(k=>{if(uv[k]!==undefined)out.userEnteredValue[k]=uv[k];});
-  if(c.userEnteredFormat)out.userEnteredFormat=c.userEnteredFormat;
+  const nf=c.userEnteredFormat&&c.userEnteredFormat.numberFormat;
+  if(nf&&typeof nf.type==='string')out.userEnteredFormat={numberFormat:typeof nf.pattern==='string'?{type:nf.type,pattern:nf.pattern}:{type:nf.type}};
   return out;
 }
 // 監査JSON用に、読み取った行を保存時の並び（文字列・数値）へ戻す
-function teRowValues(r){
+function teRowValues(r,kinds){
+  kinds=kinds||G_TR_KIND;
   return r.map((c,i)=>{
     if(!gHas(c))return '';
     const uv=c.userEnteredValue;
-    if(typeof uv.numberValue==='number')return G_TR_KIND[i]?gSerialText(uv.numberValue,G_TR_KIND[i]==='t'):uv.numberValue;
+    if(typeof uv.numberValue==='number')return kinds[i]?gSerialText(kinds[i]==='d'?Math.floor(uv.numberValue):uv.numberValue,kinds[i]==='t'):uv.numberValue;
     if(typeof uv.stringValue==='string')return uv.stringValue;
     if(typeof uv.boolValue==='boolean')return uv.boolValue;
     return '';
@@ -2346,7 +2490,7 @@ async function teSave(){
   const t=teCur;if(!t)return;
   const msg=m=>{te$('teMsg').textContent=m;};
   if(PN_STOP()){msg(G_STOP_MSG);return;}
-  if(DEMO||!gExBind){msg('この表示では編集できません');return;}
+  if(!DEMO&&!gDest()){msg('この表示では編集できません');return;}
   const start=te$('teStart').value,end=te$('teEnd').value;
   const part=te$('tePart').value.trim(),memo=te$('teMemo').value.trim();
   if((start&&!end)||(!start&&end)){msg('開始時刻と終了時刻は両方入れてください');return;}
@@ -2354,7 +2498,8 @@ async function teSave(){
   if(start&&end){
     const a=start.split(':'),b=end.split(':');
     minutes=((+b[0])*60+(+b[1]))-((+a[0])*60+(+a[1]));
-    if(!(minutes>0)){msg('終了時刻は開始時刻より後にしてください');return;}
+    if(minutes<0)minutes+=1440; // 日付をまたいだトレーニング
+    if(!(minutes>0)||minutes>720){msg('開始時刻と終了時刻を確かめてください（長さは12時間まで）');return;}
   }
   let newDetail=null,totalSets=null;
   if(teEx){
@@ -2376,109 +2521,36 @@ async function teSave(){
     const nd=teDetailText();
     if(nd!==(t.detail||'')){newDetail=nd;totalSets=teEx.reduce((a,e)=>a+e.sets.length,0);}
   }
-  const sid=gExBind.id;
-  const locks=gTrLocks();
-  if(!locks){msg('このブラウザーでは同時の保存を防げないため、保存していません');return;}
-  const btn=te$('teSave');btn.disabled=true;
+  const btn=te$('teSave');if(btn.disabled)return;btn.disabled=true;msg('保存しています…');
+  if(!DEMO&&!gCached())teKeepDraft(); // ログインの更新で画面が移っても、直した内容を戻せるように
   try{
-    await locks.request('pn-bridge-save:'+sid,{mode:'exclusive'},async()=>{
-      let s;try{s=await gTrRead(sid);}catch(e){msg('シートを読めなかったため、保存していません');return;}
-      if(s.narrow||!s.tr||!s.au){msg('シートのタブを確認できないため、保存していません');return;}
-      const hits=[];
-      for(let i=1;i<s.tr.rows.length;i++){
-        const r=s.tr.rows[i];
-        if(gCellDay(r[1])!==t.date)continue;
-        if(gStrOf(r[13])!==(t.detail||''))continue;
-        if(gStrOf(r[3])!==(t.part||''))continue;
-        if(gStrOf(r[6]).slice(0,5)!==(t.start||''))continue;
-        if(gStrOf(r[7])!==(t.memo||''))continue;
-        const mn=teNum(r[4]);
-        if(mn!=null&&t.minutes!=null&&mn!==t.minutes)continue;
-        hits.push(i);
-      }
-      if(hits.length!==1){msg('対象の記録を特定できませんでした（'+hits.length+'件）。シートで直接直してください');return;}
-      const idx=hits[0],old=s.tr.rows[idx];
-      const oldVals=teRowValues(old),newVals=oldVals.slice();
-      newVals[3]=part;newVals[7]=memo;
-      if(newDetail!=null){newVals[12]=totalSets;newVals[13]=newDetail;}
-      if(start){newVals[6]=start;newVals[4]=minutes;newVals[5]=minutes/60;}
-      const now=new Date();
-      const nowText=now.getFullYear()+'-'+pad(now.getMonth()+1)+'-'+pad(now.getDate())+' '+pad(now.getHours())+':'+pad(now.getMinutes())+':'+pad(now.getSeconds());
-      newVals[10]=nowText;
-      const cells=newVals.map((v,i)=>{
-        if(i===10)return gDV(gSerialTime(nowText),'t');
-        if(i===1||i===9||i===8)return teKeepCell(old[i]);
-        if(i===4||i===5)return v===''||v==null?{}:{userEnteredValue:{numberValue:v}};
-        return gCV(v);
-      });
-      const recId=gStrOf(old[0]);
-      const evId='EV-EDIT-'+Array.from({length:8},()=>'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'[Math.floor(Math.random()*32)]).join('');
-      const auCells=[gCV(evId),gDV(gSerialTime(nowText),'t'),gCV('変更'),gCV(G_TR_TAB),gCV(recId),gCV(JSON.stringify(oldVals)),gCV(JSON.stringify(newVals)),gCV('アプリ'),gCV('成功')];
-      const body=JSON.stringify({requests:[
-        {updateCells:{range:{sheetId:s.tr.sheetId,startRowIndex:idx,endRowIndex:idx+1,startColumnIndex:0,endColumnIndex:14},rows:[{values:cells}],fields:G_FIELDS}},
-        {appendCells:{sheetId:s.au.sheetId,rows:[{values:auCells}],fields:G_FIELDS}}]});
-      gModTicketSet(sid,body,s.tr.sheetId,s.au.sheetId);
-      try{await gFetch(gSsBase(sid)+':batchUpdate',{method:'POST',body});}
-      catch(e){gModTicketClear();msg('保存できませんでした（'+(e&&e.message||'通信エラー')+'）');return;}
-      gModTicketClear();
-      let s2=null;try{s2=await gTrRead(sid);}catch(_){}
-      const nr=s2&&s2.tr?s2.tr.rows[idx]:null;
-      if(!nr||gStrOf(nr[3])!==part||gStrOf(nr[7])!==memo||(start&&gStrOf(nr[6]).slice(0,5)!==start)||(newDetail!=null&&gStrOf(nr[13])!==newDetail)){
-        msg('保存できたか確かめられませんでした。シートを直接確かめてください');return;
-      }
-      teClose();
-      try{const rp=refresh();if(rp&&rp.catch)rp.catch(()=>{});}catch(_){}
-    });
+    const r=await recWrite({tab:G_TR_TAB,op:'変更',id:t.id,date:t.date,label:'トレーニング（'+dayLabel(t.date)+'）の訂正',same:v=>teSame(v,t),
+      edit:v=>{v[3]=part;v[7]=memo;if(newDetail!=null){v[12]=totalSets;v[13]=newDetail;}
+        if(start){v[6]=start;v[4]=minutes;v[5]=minutes/60;}else if(t.start)v[6]='';}});
+    teDropDraft();
+    if(r.kind==='saved'){teClose();toast('訂正を保存しました');}else msg(r.message);
   }finally{btn.disabled=false;}
 }
-// 保存済みの記録を削除する。対象の行は編集と同じ条件で1行だけに限定し、特定できなければ何もしない。
-// 行そのものを消し、監査ログに「削除」（変更前JSON＝消した行）を残す。読み戻して消えたことを確かめる。
+// 開いたときの内容とシートの行が同じか（別の端末やMuseで変わっていたら書かない）
+const teSame=(v,t)=>v[1]===t.date&&String(v[13])===(t.detail||'')&&String(v[3])===(t.part||'')&&String(v[7])===(t.memo||'')&&(typeof v[6]!=='string'||v[6].slice(0,5)===(t.start||''));
+const SS_TE='pn.app.tedraft';
+function teKeepDraft(){try{sessionStorage.setItem(SS_TE,JSON.stringify({dest:gDest().id,t:teCur,ex:teEx,f:['teStart','teEnd','tePart','teMemo'].map(i=>te$(i).value)}));}catch(_){}}
+function teDropDraft(){try{sessionStorage.removeItem(SS_TE);}catch(_){}}
+function teResume(){
+  let o=null;try{o=JSON.parse(sessionStorage.getItem(SS_TE)||'null');}catch(_){}teDropDraft();
+  if(!o||!o.t||!gDest()||gDest().id!==o.dest)return;
+  teList=[o.t];teOpen(0);teEx=o.ex;['teStart','teEnd','tePart','teMemo'].forEach((i,n)=>{te$(i).value=o.f[n];});teRenderSets();
+  te$('teMsg').textContent='ログインを更新しました。もう一度「保存する」を押してください';
+}
+// 保存済みの記録を取り消す。行は消さず「有効」を FALSE にし、監査ログに前後を残す（設定の「取り消した記録」から戻せる）
 async function teDelete(){
   const t=teCur;if(!t)return;
   const msg=m=>{te$('teMsg').textContent=m;};
   if(PN_STOP()){msg(G_STOP_MSG);return;}
-  if(DEMO||!gExBind){msg('この表示では削除できません');return;}
-  const sid=gExBind.id;
-  const locks=gTrLocks();
-  if(!locks){msg('このブラウザーでは同時の保存を防げないため、削除していません');return;}
-  const btn=te$('teDelete');btn.disabled=true;
+  const btn=te$('teDelete');if(btn.disabled)return;btn.disabled=true;msg('取り消しています…');
   try{
-    await locks.request('pn-bridge-save:'+sid,{mode:'exclusive'},async()=>{
-      let s;try{s=await gTrRead(sid);}catch(e){msg('シートを読めなかったため、削除していません');return;}
-      if(s.narrow||!s.tr||!s.au){msg('シートのタブを確認できないため、削除していません');return;}
-      const hits=[];
-      for(let i=1;i<s.tr.rows.length;i++){
-        const r=s.tr.rows[i];
-        if(gCellDay(r[1])!==t.date)continue;
-        if(gStrOf(r[13])!==(t.detail||''))continue;
-        if(gStrOf(r[3])!==(t.part||''))continue;
-        if(gStrOf(r[6]).slice(0,5)!==(t.start||''))continue;
-        if(gStrOf(r[7])!==(t.memo||''))continue;
-        const mn=teNum(r[4]);
-        if(mn!=null&&t.minutes!=null&&mn!==t.minutes)continue;
-        hits.push(i);
-      }
-      if(hits.length!==1){msg('対象の記録を特定できませんでした（'+hits.length+'件）。シートで直接消してください');return;}
-      const idx=hits[0],old=s.tr.rows[idx];
-      const oldVals=teRowValues(old);
-      const recId=gStrOf(old[0]);
-      const now=new Date();
-      const nowText=now.getFullYear()+'-'+pad(now.getMonth()+1)+'-'+pad(now.getDate())+' '+pad(now.getHours())+':'+pad(now.getMinutes())+':'+pad(now.getSeconds());
-      const evId='EV-EDIT-'+Array.from({length:8},()=>'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'[Math.floor(Math.random()*32)]).join('');
-      const auCells=[gCV(evId),gDV(gSerialTime(nowText),'t'),gCV('削除'),gCV(G_TR_TAB),gCV(recId),gCV(JSON.stringify(oldVals)),gCV(''),gCV('アプリ'),gCV('成功')];
-      const body=JSON.stringify({requests:[
-        {deleteDimension:{range:{sheetId:s.tr.sheetId,dimension:'ROWS',startIndex:idx,endIndex:idx+1}}},
-        {appendCells:{sheetId:s.au.sheetId,rows:[{values:auCells}],fields:G_FIELDS}}]});
-      gModTicketSet(sid,body,s.tr.sheetId,s.au.sheetId);
-      try{await gFetch(gSsBase(sid)+':batchUpdate',{method:'POST',body});}
-      catch(e){gModTicketClear();msg('削除できませんでした（'+(e&&e.message||'通信エラー')+'）');return;}
-      gModTicketClear();
-      let s2=null;try{s2=await gTrRead(sid);}catch(_){}
-      const still=s2&&s2.tr?s2.tr.rows.some(r=>gStrOf(r[0])===recId):true;
-      if(still){msg('削除できたか確かめられませんでした。シートを直接確かめてください');return;}
-      teClose();
-      try{const rp=refresh();if(rp&&rp.catch)rp.catch(()=>{});}catch(_){}
-    });
+    const r=await recWrite({tab:G_TR_TAB,op:'取消',id:t.id,date:t.date,label:'トレーニング（'+dayLabel(t.date)+'）の取り消し',same:v=>teSame(v,t)});
+    if(r.kind==='saved'){teClose();recUndoToast('トレーニングを取り消しました',G_TR_TAB,t.id,t.date);}else msg(r.message);
   }finally{btn.disabled=false;}
 }
 // ---------- トレーニング記録の編集（ここまで） ----------
@@ -2515,6 +2587,9 @@ function weightPace(ym,d,tgt){
   return s;
 }
 function paintGraph(){
+  const pr=anRange>0;$('periodPane').hidden=!pr;$('graphBox').hidden=pr;$('gCtl').hidden=pr;
+  [...$('rangeSeg').children].forEach(b=>b.setAttribute('aria-pressed',+b.dataset.range===anRange));
+  if(pr){$('gMonth').textContent='直近'+anRange+'日';paintPeriod();return;}
   const ym=S.graphYm;$('gMonth').textContent=ymLabel(ym);
   const d=need(ym);
   $('graphPane').classList.toggle('loading',!d);
@@ -2575,12 +2650,14 @@ function rmExact(w,r){
 function rmEstimate(w,r){const v=rmExact(w,r);return v==null?null:Math.round(v*10)/10;}
 // 刻みに丸める。.5境界は切り上げで統一（浮動小数点の誤差で 47.4999… になっても切り捨てない）
 const rmRound=(v,step)=>Math.round(Math.round(v/step+1e-9)*step*10)/10;
+// 丸めた値が推定1RMを超えるときだけ、1つ下の刻みにする（推定を超える重量を目安として見せない）
+const rmCap=(v,rm,step)=>v>rm+1e-9&&v-step>0?Math.round((v-step)*10)/10:v;
 const rmForReps=(rm,r)=>r===1?rm:rm/(1+r/30);
 // 表の中身（純粋な関数）：pct は [%, kg]、reps は [回数, kg, %]
 function rmTables(rm,step){
   return {
-    pct:RM_PCT.map(p=>[p,rmRound(rm*p/100,step)]),
-    reps:RM_REPS.map(r=>{const v=rmForReps(rm,r);return [r,rmRound(v,step),Math.round(v/rm*100)];}),
+    pct:RM_PCT.map(p=>[p,rmCap(rmRound(rm*p/100,step),rm,step)]),
+    reps:RM_REPS.map(r=>{const v=rmForReps(rm,r);return [r,rmCap(rmRound(v,step),rm,step),Math.round(v/rm*100)];}),
   };
 }
 const rmKg=v=>String(v);
@@ -2589,7 +2666,7 @@ function paintRM(){
   document.querySelectorAll('#v-rm [data-rmstep]').forEach(b=>b.classList.toggle('on',+b.dataset.rmstep===rmStep));
   $('rmOut').textContent=rm==null?'—':rmKg(rm);
   const filled=rmText($('rmW').value)!==''||rmText($('rmR').value)!=='';
-  $('rmNote').textContent=rm==null&&filled?'重量（kg）と回数（1〜30回の整数）を入れてください':''; // 入力の誤りだけ知らせる（使い方の説明は出さない）
+  $('rmNote').textContent=rm==null&&filled?'重量（kg）と回数（1〜30回の整数）を入れてください':rm==null?'':'推定値です'+(rmText($('rmR').value)>10?'。11回以上は誤差が大きくなります':'')+'。表は刻みに丸め、推定1RMは超えません'; // 入力の誤りだけ知らせる（使い方の説明は出さない）
   if(rm==null){
     const none='<tbody><tr><td class="empty" colspan="3">—</td></tr></tbody>';
     $('rmPct').innerHTML=none;$('rmReps').innerHTML=none;return;
@@ -2607,7 +2684,7 @@ $('v-rm').addEventListener('click',e=>{const b=e.target.closest('button[data-rms
 // ---------- 画面切り替え ----------
 function show(v){
   S.view=v;['day','list','graph','rm'].forEach(x=>$('v-'+x).classList.toggle('hide',x!==v));
-  document.querySelectorAll('.nav button').forEach(b=>b.classList.toggle('on',b.dataset.v===v));
+  document.querySelectorAll('.nav button').forEach(b=>{b.classList.toggle('on',b.dataset.v===v);b.setAttribute('aria-current',b.dataset.v===v?'page':'false');});
   window.scrollTo(0,0);paintAll();
 }
 function paintAll(){
@@ -2647,6 +2724,7 @@ document.addEventListener('click',e=>{
   if(b.dataset.k&&b.closest('#cal')){closeCal();return jumpDay(b.dataset.k);}
   if(b.dataset.ym){if(b.dataset.ym!==S.calYm){const ym=b.dataset.ym;calPager.go(ym>S.calYm?1:-1,0,()=>{S.calYm=ym;});}return;}
   if(b.dataset.sort){S.desc=!S.desc;try{localStorage.setItem(LSORT,S.desc?'desc':'asc');}catch(_){}return paintList();}
+  if(b.dataset.wid){const w=(S.cache[S.listYm]||{weights:[]}).weights.find(x=>x.id===b.dataset.wid);if(w)openEntry('weight',{item:w});return;}
   if(b.dataset.t){S.type=b.dataset.t;return paintList();}
   if(b.id==='lPrev'||b.id==='lNext')return listPager.go(b.id==='lNext'?1:-1);
   if(b.id==='gPrev'||b.id==='gNext')return graphPager.go(b.id==='gNext'?1:-1);
@@ -2663,7 +2741,7 @@ window.addEventListener('resize',()=>{placeWeek(false);if(sheetShown){sheetH=she
     bar.style.height=(d>.5?d+top0:0)+'px'; // 見本の帯がある時はその分も埋める
     if(!busy){icon.style.opacity=d>=GO?1:Math.min(.45,d/GO*.45);icon.style.transform='rotate('+(Math.min(d,GO)/GO*270)+'deg) scale('+(d>=GO?1.15:1)+')';}
   });
-  const free=()=>window.scrollY<=0&&!sheetShown&&$('keyPanel').hidden&&$('musePanel').hidden&&$('setPanel').hidden&&$('mngPanel').hidden;
+  const free=()=>!pnEditing()&&window.scrollY<=0&&!sheetShown&&$('keyPanel').hidden&&$('musePanel').hidden&&$('setPanel').hidden&&$('mngPanel').hidden;
   document.addEventListener('touchstart',e=>{
     y0=null;lock=false;
     if(busy||e.touches.length!==1||!free())return;
@@ -2694,12 +2772,14 @@ window.addEventListener('resize',()=>{placeWeek(false);if(sheetShown){sheetH=she
   document.addEventListener('touchend',end);
   document.addEventListener('touchcancel',end);
 })();
+// 入力・編集の途中か（途中なら、裏の読み直しやログインの更新で画面を動かさない）
+const pnEditing=()=>!$('trEdit').classList.contains('hide')||!!document.querySelector('dialog[open]');
 // アプリに戻ってきたとき、1分以上たっていれば最新の記録を読み直す
-document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible'&&Date.now()-S.lastFetch>60000)refresh();});
+document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible'&&Date.now()-S.lastFetch>60000&&!pnEditing())refresh();});
 
 // 起動：前回の内容をすぐ表示し、裏で最新を読み込む
-(function init(){
-  const now=new Date();S.today=now.getFullYear()+'-'+pad(now.getMonth()+1)+'-'+pad(now.getDate());{const v=gExInitView(S.today);S.year=v.year;S.touched=v.year!==now.getFullYear();applyDate(v.date);}buildPfc();
+function pnBoot(){ // 追加のスクリプトを読み終えてから pnReady() が呼ぶ
+  S.today=jstToday();{const v=gExInitView(S.today);S.year=v.year;S.touched=v.year!==+S.today.slice(0,4);applyDate(v.date);}buildPfc();
   try{S.desc=localStorage.getItem(LSORT)!=='asc';}catch(_){}
   if(LSM){
     try{const o=JSON.parse(localStorage.getItem(LSM)||'null')||{};
@@ -2707,12 +2787,14 @@ document.addEventListener('visibilitychange',()=>{if(document.visibilityState===
     try{const t=gExLock()?null:localStorage.getItem(LS_OLD),c=t&&JSON.parse(t);if(c&&c.ym&&inYear(c.ym)&&!S.cache[c.ym]){S.cache[c.ym]=c;S.raw[c.ym]=t;}}catch(_){}
   }
   paintAll(); // ここで今月の最新読み込みも始まる
-  // アプリ本体も端末に保存して、電波が弱くてもすぐ開けるようにする
-  if(!PN_STOP()&&'serviceWorker' in navigator&&location.protocol==='https:')addEventListener('load',()=>navigator.serviceWorker.register('sw.js').catch(()=>{}));
-})();
+}
 </script>
 <div id="trainingEntryRoot"></div>
-<script>window.pnTrainingBridge={selectedDate:()=>S.date,mode:DEMO?'preview':'personal',allowedYear:gEntryYear(),destination:gExDest,prepare:gTrainingPrepare,save:gTrainingSave,check:gTrainingCheck};</script>
+<script src="./records.js"></script>
+<script src="./entry.js"></script>
+<script src="./account.js"></script>
+<script src="./analytics.js"></script>
+<script>pnReady();window.pnTrainingBridge={selectedDate:()=>S.date,mode:'personal',get allowedYear(){return gEntryYear();},destination:gExDest,prepare:DEMO?demoPrepare:gTrainingPrepare,save:DEMO?demoSave:gTrainingSave,check:DEMO?demoSave:gTrainingCheck};</script>
 <script>
 // 入力ダイアログ（モーダル）でTabがダイアログの外（ブラウザ側）へ抜けないよう、最後↔最初で循環させる。入力モジュール本体は触らない
 document.addEventListener('keydown',function(e){
@@ -2738,5 +2820,6 @@ document.addEventListener('keydown',function(e){
 <script src="./training-log-viewer.js" defer></script>
 <script src="./training-date-sync.js" defer></script>
 <script src="./training-guide-hide.js" defer></script>
+<script src="./training-extras.js" defer></script>
 </body>
 </html>

@@ -1,0 +1,306 @@
+// Physical Note（app/ 版）：食事・体重・目標の入力画面と、はじめの案内。保存は records.js の recWrite に任せる。
+// 入力途中の内容は端末に下書きとして残し（保存先ごと）、画面が閉じても・ログインの更新で移動しても戻せる。
+'use strict';
+const LS_ENTRY='pn.app.entry.v1',LS_START='pn.app.start.v1';
+const MEAL_KINDS=['朝食','昼食','夕食','間食'],MEAL_STATUS=['確定','推定','未確認'],NUT=[['kcal','カロリー','kcal'],['p','P たんぱく質','g'],['f','F 脂質','g'],['c','C 炭水化物','g']];
+const W_NOTES=['起床後','トイレ後','食前','食後','入浴後','就寝前'];
+let en=null; // 開いている入力 {type, id, edit(元の記録), v(値), picks, touched, tab, q}
+const enDlg=()=>$('entryDlg');
+const enDestKey=()=>DEMO?'demo':(gDest()||{}).id||'';
+const nk=s=>String(s==null?'':s).normalize('NFKC');
+// 数の入力：空欄は null（未入力）、数でなければ NaN。全角・カンマ・単位を許す
+function enNum(s){const t=nk(s).replace(/[,\s]/g,'').replace(/(kcal|kg|g)$/i,'');if(t==='')return null;return /^\d+(\.\d+)?$/.test(t)?Number(t):NaN;}
+const r1=n=>Math.round(n*10)/10;
+const recId=(tab,date)=>G_REC_TABS[tab].pre+'-'+date.replace(/-/g,'')+'-'+gRand(8);
+
+// ---------- 下書き ----------
+function draftSave(resume){
+  if(!en||en.edit&&!resume)return;
+  try{localStorage.setItem(LS_ENTRY,JSON.stringify({dest:enDestKey(),at:Date.now(),resume:!!resume,type:en.type,id:en.id,edit:en.edit||null,v:en.v,picks:en.picks,touched:en.touched}));}catch(_){}
+}
+function draftLoad(){try{const d=JSON.parse(localStorage.getItem(LS_ENTRY)||'null');return d&&d.dest===enDestKey()&&(d.type==='meal'||d.type==='weight')&&d.v&&Date.now()-d.at<72*3600000?d:null;}catch(_){return null;}}
+function draftDrop(){try{localStorage.removeItem(LS_ENTRY);}catch(_){}}
+const enHasInput=()=>en&&(en.type==='meal'?!!(en.v.content.trim()||en.picks.length||NUT.some(([k])=>en.v[k]!=='')):en.v.kg!=='');
+
+// ---------- 開く・閉じる ----------
+// type: 'meal' | 'weight'。o: {item（訂正する記録）, when, kind, form（控えから戻す）}
+function openEntry(type,o){
+  o=o||{};
+  if(!DEMO&&!gDest()){
+    if(GMODE()||gExLock()){if(!gSheet&&!gExLock()&&!gCached())askKey();else openEx();}
+    else toast('この接続は表示だけです。Googleでログインすると記録できます','ログイン',()=>askKey());
+    return;
+  }
+  const d=!o.item&&!o.form?draftLoad():null,use=o.form||(d&&d.type===type&&(d.resume||!d.edit)?d:null);
+  if(use){en={type,id:use.id,edit:use.edit||null,v:Object.assign({},use.v),picks:(use.picks||[]).slice(),touched:Object.assign({},use.touched)};if(o.when&&!en.edit)en.v.when=o.when;}
+  else if(type==='meal'){
+    const m=o.item;
+    en={type,id:m?m.id:recId('食事',S.date),edit:m||null,picks:[],touched:{},v:m?{date:m.date,time:m.time||'',kind:m.kind,content:m.content,status:m.status,kcal:'',p:'',f:'',c:''}
+      :{date:S.date>S.today?S.today:S.date,time:S.date===S.today?jstIso().slice(11,16):'',kind:o.kind||mealGuess(),content:'',status:'',kcal:'',p:'',f:'',c:''}};
+    if(m)NUT.forEach(([k])=>{en.v[k]=m[k]==null?'':String(m[k]);});
+  }else{
+    const w=o.item;
+    en={type,id:w?w.id:recId('体重',S.date),edit:w||null,picks:[],touched:{},v:w?{date:w.date,when:w.when,kg:String(w.kg),note:w.note||''}:{date:S.date>S.today?S.today:S.date,when:o.when||(+jstIso().slice(11,13)<15?'朝':'夜'),kg:'',note:''}};
+  }
+  en.tab='recent';en.q='';en.snap=JSON.stringify(en.v);
+  need(addMonth(ymOf(S.date),-1),true);
+  paintEntry(use&&!o.form&&!use.resume?'入力の途中から再開しました':use&&use.resume?'ログインを更新しました。もう一度「保存する」を押してください':'');
+  const dl=enDlg();if(!dl.open)dl.showModal();
+  dl.querySelector('.en-body').scrollTop=0;
+  const f=type==='weight'?$('enKg'):null;if(f&&!en.edit)f.focus();else $('enTitle').focus();
+}
+function closeEntry(force){
+  if(!en){if(enDlg().open)enDlg().close();return;}
+  if(!force&&en.edit&&JSON.stringify(en.v)!==en.snap&&!confirm('直した内容を保存せずに閉じますか？'))return;
+  if(!force&&!en.edit){if(enHasInput())draftSave();else draftDrop();}
+  en=null;enDlg().close();
+}
+const mealGuess=()=>{const h=+jstIso().slice(11,13);return h<4?'夕食':h<11?'朝食':h<15?'昼食':h<17?'間食':'夕食';};
+
+// ---------- 食事の候補 ----------
+// 読み込み済みの月から、同じ内容をまとめる。並びは「最近」か「よく使う（回数）」
+function mealHistory(){
+  const m=new Map();
+  Object.keys(S.cache).sort().forEach(ym=>{((S.cache[ym]||{}).meals||[]).forEach(x=>{
+    const k=nk(x.content).replace(/\s+/g,'');if(!k||(en&&x.id===en.id))return;
+    const o=m.get(k)||{n:0};m.set(k,{n:o.n+1,last:x.date+(x.time||''),item:x});});});
+  return [...m.values()];
+}
+function mealChoices(){
+  const q=nk(en.q).toLowerCase().trim(),hit=s=>!q||nk(s).toLowerCase().includes(q);
+  if(en.tab==='recipe'){
+    const d=S.cache[ymOf(S.date)]||S.cache[ymOf(S.today)]||{recipes:[]};
+    return (d.recipes||[]).filter(r=>hit(r.name)).map(r=>({key:'R:'+r.id+':'+r.ver,name:r.name,sub:'1食',kcal:r.kcal,p:r.p,f:r.f,c:r.c,status:r.status==='確定'?'確定':'推定',basis:'レシピ '+(r.id||r.name)+' 版'+r.ver}));
+  }
+  const a=mealHistory().filter(x=>hit(x.item.content));
+  a.sort((x,y)=>en.tab==='often'?y.n-x.n||(x.last<y.last?1:-1):x.last<y.last?1:-1);
+  return a.map(({n,item})=>({key:'M:'+item.id,name:item.content,sub:en.tab==='often'?n+'回':dayLabel(item.date),kcal:item.kcal,p:item.p,f:item.f,c:item.c,status:item.status==='確定'?'確定':item.status==='未確認'?'未確認':'推定',basis:'過去の記録 '+item.date+'（'+item.id+'）'}));
+}
+// 選んだものを内容と栄養へ反映する。人が直した欄は変えない。1つでも栄養が不明なら合計は空欄（一部だけの小計を合計にしない）
+function applyPicks(){
+  if(!en.picks.length)return;
+  const v=en.v,t=en.touched,qty=p=>p.q===1?'':' ×'+p.q;
+  if(!t.content)v.content=en.picks.map(p=>p.name+qty(p)).join('・');
+  NUT.forEach(([k])=>{if(t[k])return;v[k]=en.picks.every(p=>p[k]!=null)?String(r1(en.picks.reduce((a,p)=>a+p[k]*p.q,0))):'';});
+  if(!t.status)v.status=en.picks.some(p=>p.status==='未確認')?'未確認':en.picks.every(p=>p.status==='確定')?'確定':'推定';
+}
+function pickAdd(c){
+  if(!en.picks.length&&(en.v.content.trim()||NUT.some(([k])=>en.v[k]!==''))){ // 先に手で入れた内容も1品として残す
+    const o={key:'H',name:en.v.content.trim()||'手入力',q:1,status:en.v.status||'推定',basis:'手入力'};NUT.forEach(([k])=>{const n=enNum(en.v[k]);o[k]=Number.isNaN(n)?null:n;});
+    en.picks.push(o);en.touched={};
+  }
+  const same=en.picks.find(p=>p.key===c.key);
+  if(same)same.q=r1(same.q+1);else en.picks.push(Object.assign({q:1},c));
+  applyPicks();paintEntry();draftSave();
+}
+
+// ---------- 確かめ ----------
+// 直すまで保存できない誤り（bad）と、見直しを勧める知らせ（warn）
+function entryCheck(){
+  const bad=[],warn=[],v=en.v;
+  if(!/^\d{4}-\d{2}-\d{2}$/.test(v.date)||!Number.isFinite(gSerialDate(v.date)))bad.push('日付を入れてください');
+  else if(v.date>S.today)bad.push('未来の日付には記録できません');
+  else if(!DEMO&&gDest()&&!gDestYearOk(gDest(),v.date))bad.push('この記録シートは'+gDest().year+'年分です');
+  if(en.type==='meal'){
+    if(!v.content.trim())bad.push('食べたものを入れてください');
+    if(v.content.length>1000)bad.push('内容が長すぎます（1000字まで）');
+    const n={};NUT.forEach(([k,l])=>{n[k]=enNum(v[k]);if(Number.isNaN(n[k]))bad.push(l+'は数字で入れてください');});
+    if(n.kcal>5000)warn.push('カロリーが1食で5,000kcalを超えています');
+    if(['p','f','c'].some(k=>n[k]>500))warn.push('PFCの量が大きすぎます。単位（g）を確かめてください');
+    if([n.kcal,n.p,n.f,n.c].every(x=>x!=null&&!Number.isNaN(x))){const e=n.p*4+n.f*9+n.c*4;if(Math.abs(e-n.kcal)>Math.max(80,n.kcal*0.3))warn.push('PFCから計算すると約'+fmt(e)+'kcalで、カロリーと離れています');}
+    if(v.status==='確定'&&NUT.every(([k])=>n[k]==null))warn.push('栄養が未入力のまま「確定」になっています');
+  }else{
+    const kg=enNum(v.kg);
+    if(kg==null||Number.isNaN(kg))bad.push('体重を数字で入れてください');
+    else if(kg<20||kg>300)bad.push('体重は20〜300kgで入れてください');
+    else{const l=lastWeight(v.date,en.id);if(l&&Math.abs(l.kg-kg)>=Math.max(3,l.kg*0.05))warn.push('前回（'+dayLabel(l.date)+' '+fmt1(l.kg)+'kg）と'+fmt1(Math.abs(l.kg-kg))+'kg違います');}
+    if(!en.edit&&weightAt(v.date,v.when))bad.push('この日の'+v.when+'は記録済みです');
+  }
+  return {bad,warn};
+}
+const weightAt=(k,when)=>((S.cache[ymOf(k)]||{}).weights||[]).find(w=>w.date===k&&w.when===when&&w.id!==(en&&en.id));
+function lastWeight(k,not){let r=null;Object.keys(S.cache).forEach(ym=>((S.cache[ym]||{}).weights||[]).forEach(w=>{if(w.id!==not&&w.date<=k&&(!r||w.date>r.date||(w.date===r.date&&w.when==='夜')))r=w;}));return r;}
+
+// ---------- 描く ----------
+const seg=(name,list,cur,label)=>`<div class="seg" role="group" aria-label="${label}">${list.map(x=>`<button type="button" data-seg="${name}" data-val="${esc(x)}" aria-pressed="${x===cur}">${esc(x)}</button>`).join('')}</div>`;
+function paintEntry(note){
+  const v=en.v,meal=en.type==='meal',ds=gDest();
+  $('enTitle').textContent=(meal?'食事':'体重')+(en.edit?'を訂正':'を記録');
+  $('enDest').textContent=DEMO?'見本：この画面の中だけに残ります':'保存先：'+(ds?ds.title:'—');
+  const date=`<label class="ef"><span>日付</span><input type="date" id="enDate" value="${esc(v.date)}" max="${S.today}"></label>`;
+  let h='';
+  if(meal){
+    const kinds=MEAL_KINDS.includes(v.kind)||!v.kind?MEAL_KINDS:MEAL_KINDS.concat(v.kind);
+    h=`<div class="erow">${date}<label class="ef"><span>時刻</span><input type="time" id="enTime" value="${esc(/^\d{2}:\d{2}$/.test(v.time)?v.time:'')}"></label></div>
+      ${seg('kind',kinds,v.kind,'食事の区分')}`;
+    if(!en.edit)h+=`<div class="epick"><div class="etabs" role="group" aria-label="候補">${[['recent','最近'],['often','よく使う'],['recipe','レシピ']].map(([k,l])=>`<button type="button" data-etab="${k}" aria-pressed="${en.tab===k}">${l}</button>`).join('')}</div>
+      <input type="search" id="enQ" value="${esc(en.q)}" placeholder="候補を検索" aria-label="候補を検索" autocomplete="off"><div id="enList" class="elist"></div></div>`;
+    h+=`<div id="enPicks"></div>
+      <label class="ef"><span>食べたもの</span><textarea id="enContent" rows="2" maxlength="1000" placeholder="例：鶏むね肉200g・ご飯150g">${esc(v.content)}</textarea></label>
+      <div class="enut">${NUT.map(([k,l,u])=>`<label class="ef"><span>${l}</span><span class="eu"><input type="text" inputmode="decimal" data-nut="${k}" value="${esc(v[k])}" placeholder="未入力" autocomplete="off">${u}</span></label>`).join('')}</div>
+      <div class="ef"><span>栄養の値</span>${seg('status',MEAL_STATUS,v.status||'','栄養の値の確かさ')}</div>`;
+  }else{
+    const l=lastWeight(v.date,en.id);
+    h=`<div class="erow">${date}</div>${en.edit?`<p class="efix">${esc(v.when)}の体重</p>`:seg('when',['朝','夜'],v.when,'朝か夜')}
+      <div id="enDup"></div>
+      <div class="ekg"><button type="button" data-step="-0.1" aria-label="0.1kg減らす">−</button><label><input type="text" inputmode="decimal" id="enKg" value="${esc(v.kg)}" placeholder="${l?fmt1(l.kg):'60.0'}" aria-label="体重（kg）" autocomplete="off"><b>kg</b></label><button type="button" data-step="0.1" aria-label="0.1kg増やす">＋</button></div>
+      <div class="ef"><span>測定条件</span><div class="echips">${W_NOTES.map(n=>`<button type="button" data-wnote="${n}" aria-pressed="${v.note.split('・').includes(n)}">${n}</button>`).join('')}</div>
+      <input type="text" id="enNote" maxlength="200" value="${esc(v.note)}" placeholder="そのほか（任意）" aria-label="測定条件"></div>`;
+  }
+  $('enForm').innerHTML=h;
+  $('enCancel').hidden=!en.edit;$('enCancel').textContent='この記録を取り消す';$('enCancel').classList.remove('armed');
+  enMsg(note||'');
+  if(meal){paintPicks();if(!en.edit)paintChoices();}
+  paintCheck();
+}
+function paintChoices(){
+  const a=mealChoices(),box=$('enList');if(!box)return;en.choices=a;
+  box.innerHTML=a.slice(0,30).map((c,i)=>`<button type="button" data-pick="${i}"><span>${esc(c.name)}<small>${esc(c.sub)}${c.status!=='確定'?' ・'+esc(c.status):''}</small></span><b class="num">${c.kcal==null?'未入力':fmt(c.kcal)}</b></button>`).join('')
+    ||`<p class="empty">${en.q?'見つかりません。下に直接入力できます':en.tab==='recipe'?'レシピはまだありません':'まだありません。下に直接入力してください'}</p>`;
+}
+function paintPicks(){
+  const b=$('enPicks');if(!b)return;
+  b.innerHTML=en.picks.length?'<div class="epicks">'+en.picks.map((p,i)=>`<div><span>${esc(p.name)}</span><button type="button" data-q="${i}" data-d="-0.5" aria-label="${esc(p.name)}の量を減らす">−</button><b class="num">×${p.q}</b><button type="button" data-q="${i}" data-d="0.5" aria-label="${esc(p.name)}の量を増やす">＋</button></div>`).join('')+'</div>':'';
+}
+function paintCheck(){
+  if(!en)return;const c=entryCheck();
+  if(en.type==='meal'){const st=mealStatus();document.querySelectorAll('[data-seg="status"]').forEach(b=>b.setAttribute('aria-pressed',b.dataset.val===st));}
+  $('enWarn').innerHTML=c.warn.map(w=>'<p>'+esc(w)+'</p>').join('');
+  const d=$('enDup');if(d){const w=!en.edit&&weightAt(en.v.date,en.v.when);d.innerHTML=w?`<p class="edup">${esc(en.v.when)}は ${fmt1(w.kg)} kg で記録済みです <button type="button" data-dup="1">訂正する</button></p>`:'';}
+}
+// 選んでいないときの扱い：栄養が空なら未確認、手で入れた値は推定
+const mealStatus=()=>en.v.status||(NUT.every(([k])=>en.v[k].trim()==='')?'未確認':'推定');
+const enMsg=(m,bad)=>{const e=$('enMsg');e.textContent=m;e.classList.toggle('bad',!!bad);};
+
+// ---------- 保存 ----------
+async function entrySave(){
+  if(!en||$('enSave').disabled)return;
+  const c=entryCheck();
+  if(c.bad.length){enMsg(c.bad.join('／'),true);return;}
+  const cur=en,v=cur.v,b=$('enSave');
+  b.disabled=$('enCancel').disabled=true;enMsg('保存しています…');
+  if(!DEMO&&!gCached())draftSave(true); // ログインの更新で画面が移っても、ここへ戻れるように
+  let r;
+  try{
+    if(cur.type==='meal'){
+      const n=NUT.map(([k])=>{const x=enNum(v[k]);return x==null?'':x;}),none=n.every(x=>x==='');
+      const status=v.status||(none?'未確認':'推定');
+      const basis=cur.picks.length?'アプリ入力：'+cur.picks.map(p=>p.basis+(p.q===1?'':' ×'+p.q)).join('、')+(NUT.some(([k])=>cur.touched[k])?'（値を手で修正）':''):'アプリ入力（本人の手入力）';
+      const row=[cur.id,v.date,v.time,v.kind,v.content.trim(),...n,basis.slice(0,2000),status,true,'',''];
+      r=await recWrite(cur.edit?{tab:'食事',op:'変更',id:cur.id,date:v.date,label:v.kind+'の訂正',same:mealSame(cur.edit),edit:x=>{if(v.date!==cur.edit.date)x[1]=v.date;if(v.time!==(cur.edit.time||''))x[2]=v.time;x[3]=v.kind;x[4]=v.content.trim();for(let i=0;i<4;i++)x[5+i]=n[i];x[10]=status;}}
+        :{tab:'食事',op:'追加',id:cur.id,date:v.date,label:v.kind+'「'+v.content.trim().slice(0,20)+'」',row,form:enForm(cur)});
+    }else{
+      const kg=enNum(v.kg),row=[cur.id,v.date,v.when,kg,v.note.trim(),true,'',''];
+      r=await recWrite(cur.edit?{tab:'体重',op:'変更',id:cur.id,date:v.date,label:v.when+'の体重の訂正',same:weightSame(cur.edit),edit:x=>{if(v.date!==cur.edit.date)x[1]=v.date;x[3]=kg;x[4]=v.note.trim();}}
+        :{tab:'体重',op:'追加',id:cur.id,date:v.date,label:v.when+'の体重 '+fmt1(kg)+'kg',row,form:enForm(cur)});
+    }
+  }catch(e){r={kind:'failed',message:'保存できませんでした（'+(e&&e.message||e)+'）'};}
+  finally{b.disabled=$('enCancel').disabled=false;}
+  if(en!==cur)return;
+  if(r.kind==='saved'){
+    const edit=!!cur.edit,tab=cur.type==='meal'?'食事':'体重';
+    draftDrop();en=null;enDlg().close();
+    if(v.date!==S.date){S.touched=true;if(inYear(ymOf(v.date)))applyDate(v.date);paintAll();}
+    if(edit)toast('訂正を保存しました');
+    else toast((DEMO?'見本に反映：':'保存しました：')+(tab==='食事'?v.kind:v.when+' '+fmt1(enNum(v.kg))+'kg'),'取り消す',async()=>{
+      const x=await recWrite({tab,op:'取消',id:cur.id,date:v.date,label:tab+'の取り消し'});if(x.kind==='saved')recUndoToast('取り消しました',tab,cur.id,v.date);else toast(x.message,null,null,8000);});
+    return;
+  }
+  if(r.kind==='unknown'||(r.kind==='conflict'&&r.ev)){ // 控えに移したので、入力画面は閉じる（同じ内容をもう一度送らせない）
+    draftDrop();en=null;enDlg().close();show('day');toast(r.message,null,null,9000);return;
+  }
+  if(cur.edit)draftDrop();else draftSave();
+  enMsg(r.message,true);paintCheck();
+}
+const enForm=c=>({type:c.type,id:c.id,v:Object.assign({},c.v),picks:c.picks.slice(),touched:Object.assign({},c.touched)});
+const sameN=(a,b)=>(a===''||a==null)?b==null:Number(a)===b;
+const mealSame=m=>x=>gKey(x[1])===m.date&&String(x[3])===m.kind&&String(x[4])===m.content&&sameN(x[5],m.kcal)&&sameN(x[6],m.p)&&sameN(x[7],m.f)&&sameN(x[8],m.c)&&String(x[10])===m.status;
+const weightSame=w=>x=>gKey(x[1])===w.date&&(String(x[2])||'朝')===w.when&&sameN(x[3],w.kg)&&String(x[4])===w.note;
+async function entryCancel(){
+  const b=$('enCancel');if(!en||!en.edit||b.disabled)return;
+  if(!b.classList.contains('armed')){b.classList.add('armed');b.textContent='もう一度押すと取り消し';return;}
+  const cur=en,tab=cur.type==='meal'?'食事':'体重';b.disabled=$('enSave').disabled=true;enMsg('取り消しています…');
+  const r=await recWrite({tab,op:'取消',id:cur.id,date:cur.edit.date,label:tab+'の取り消し',same:(cur.type==='meal'?mealSame:weightSame)(cur.edit)});
+  b.disabled=$('enSave').disabled=false;if(en!==cur)return;
+  if(r.kind==='saved'){draftDrop();en=null;enDlg().close();recUndoToast(tab+'の記録を取り消しました',tab,cur.id,cur.edit.date);}
+  else{enMsg(r.message,true);b.classList.remove('armed');b.textContent='この記録を取り消す';}
+}
+
+// ---------- 目標 ----------
+let goalSeen=null;
+function openGoal(){
+  if(!DEMO&&!gDest()){openEntry('weight');return;}
+  const d=S.cache[ymOf(S.date)]||S.cache[ymOf(S.today)];
+  if(!d){toast('記録を読み込んでから開いてください');return;}
+  const s=d.settings;goalSeen=DEMO?null:GOAL_KEYS.map(k=>s[k]);
+  $('goalForm').innerHTML=[['kcal','1日のカロリー','kcal'],['p','P たんぱく質','g'],['f','F 脂質','g'],['c','C 炭水化物','g'],['weight','目標体重','kg']].map(([k,l,u])=>`<label class="ef"><span>${l}</span><span class="eu"><input type="text" inputmode="decimal" data-goal="${k}" value="${s[k]==null?'':s[k]}" autocomplete="off">${u}</span></label>`).join('');
+  $('goalMsg').textContent='';goalHint();
+  $('goalDlg').showModal();$('goalTitle').focus();
+}
+const goalVals=()=>GOAL_KEYS.map(k=>enNum(document.querySelector('[data-goal="'+k+'"]').value));
+function goalHint(){const [k,p,f,c]=goalVals(),ok=[p,f,c].every(x=>x!=null&&!Number.isNaN(x));$('goalHint').textContent=ok?'PFCの合計 '+fmt(p*4+f*9+c*4)+' kcal'+(k!=null&&Math.abs(p*4+f*9+c*4-k)>k*0.1?'（カロリーの目標と離れています）':''):'';}
+async function goalSubmit(){
+  const v=goalVals(),m=$('goalMsg'),b=$('goalSave');
+  if(v.some(x=>x==null||Number.isNaN(x)||x<=0)){m.textContent='すべて0より大きい数字で入れてください';return;}
+  if(v[0]<500||v[0]>10000||v[4]<20||v[4]>300){m.textContent='カロリー（500〜10,000）と体重（20〜300）を確かめてください';return;}
+  b.disabled=true;m.textContent='保存しています…';
+  const r=await goalSave(v,goalSeen);b.disabled=false;
+  if(r.kind==='saved'){startMark('goal');$('goalDlg').close();toast('目標を保存しました');paintStart();}else m.textContent=r.message;
+}
+
+// ---------- はじめの案内（記録がまだない人にだけ） ----------
+function startState(){try{return JSON.parse(localStorage.getItem(LS_START)||'{}')||{};}catch(_){return {};}}
+function startMark(k){const s=startState();s[k]=1;try{localStorage.setItem(LS_START,JSON.stringify(s));}catch(_){}}
+function paintStart(){
+  const box=$('startCard'),ds=gDest(),st=startState();if(!box)return;
+  const ms=Object.keys(S.cache).map(k=>S.cache[k]),any=f=>ms.some(d=>(d[f]||[]).length);
+  const w=any('weights'),m=any('meals')||any('training');
+  const on=!DEMO&&ds&&!st.hide&&S.cache[ymOf(S.today)]&&!(w&&m);
+  if(!on){box.hidden=true;if(ds&&w&&m&&!st.hide)startMark('hide');return;}
+  const row=(done,t,a)=>`<button type="button" data-start="${a}"${done?' class="ok"':''}><i aria-hidden="true">${done?'✓':''}</i>${t}${done?'<span class="sr">（済み）</span>':''}</button>`;
+  box.hidden=false;
+  box.innerHTML='<h3><span>はじめの3つ</span><button class="a" type="button" data-start="hide">閉じる</button></h3>'+row(!!st.goal,'目標を決める','goal')+row(w,'体重を記録する','weight')+row(m,'食事を記録する','meal');
+}
+
+// ---------- 操作 ----------
+function entryInit(){
+  const dl=enDlg();
+  [dl,$('goalDlg')].forEach(d=>['touchstart','touchmove','touchend'].forEach(t=>d.addEventListener(t,e=>e.stopPropagation(),{passive:true})));
+  dl.addEventListener('cancel',e=>{e.preventDefault();closeEntry();});
+  $('enClose').addEventListener('click',()=>closeEntry());
+  $('enSave').addEventListener('click',entrySave);$('enCancel').addEventListener('click',entryCancel);
+  $('goalClose').addEventListener('click',()=>$('goalDlg').close());$('goalSave').addEventListener('click',goalSubmit);$('goalForm').addEventListener('input',goalHint);
+  $('enForm').addEventListener('input',e=>{
+    if(!en)return;const t=e.target,v=en.v;
+    if(t.id==='enDate')v.date=t.value;else if(t.id==='enTime')v.time=t.value;
+    else if(t.id==='enContent'){v.content=t.value;en.touched.content=1;}
+    else if(t.id==='enKg')v.kg=t.value;else if(t.id==='enNote')v.note=t.value;
+    else if(t.dataset.nut){v[t.dataset.nut]=t.value;en.touched[t.dataset.nut]=1;}
+    else if(t.id==='enQ'){en.q=t.value;paintChoices();return;}
+    enMsg('');paintCheck();draftSave();
+  });
+  $('enForm').addEventListener('click',e=>{
+    const b=e.target.closest('button');if(!b||!en)return;const v=en.v,d=b.dataset;
+    if(d.seg){v[d.seg]=d.val;if(d.seg==='status')en.touched.status=1;[...b.parentNode.children].forEach(x=>x.setAttribute('aria-pressed',x===b));}
+    else if(d.etab){en.tab=d.etab;[...b.parentNode.children].forEach(x=>x.setAttribute('aria-pressed',x===b));paintChoices();return;}
+    else if(d.pick!=null){pickAdd(en.choices[+d.pick]);return;}
+    else if(d.q!=null){const p=en.picks[+d.q];p.q=r1(p.q+Number(d.d));if(p.q<=0)en.picks.splice(+d.q,1);
+      if(!en.picks.length){if(!en.touched.content)v.content='';NUT.forEach(([k])=>{if(!en.touched[k])v[k]='';});if(!en.touched.status)v.status='';}
+      applyPicks();paintEntry();draftSave();return;}
+    else if(d.step){const n=enNum(v.kg),l=lastWeight(v.date,en.id);v.kg=fmt1(Math.max(0,(n==null||Number.isNaN(n)?(l?l.kg:60):n)+Number(d.step)));$('enKg').value=v.kg;}
+    else if(d.wnote){const a=v.note.split('・').filter(Boolean),i=a.indexOf(d.wnote);if(i<0)a.push(d.wnote);else a.splice(i,1);v.note=a.join('・');$('enNote').value=v.note;b.setAttribute('aria-pressed',i<0);}
+    else if(d.dup){const w=weightAt(v.date,v.when);if(w){en=null;draftDrop();openEntry('weight',{item:w});}return;}
+    else return;
+    enMsg('');paintCheck();draftSave();
+  });
+  document.addEventListener('click',e=>{
+    const b=e.target.closest&&e.target.closest('[data-add],[data-meal],[data-weight],[data-start]');if(!b)return;const d=b.dataset;
+    if(d.add)return openEntry(d.add);
+    if(d.weight){const w=((S.cache[ymOf(S.date)]||{}).weights||[]).find(x=>x.date===S.date&&x.when===d.weight);return openEntry('weight',w?{item:w}:{when:d.weight});}
+    if(d.meal){const m=Object.keys(S.cache).map(k=>S.cache[k].meals.find(x=>x.id===d.meal)).find(Boolean);if(m)openEntry('meal',{item:m});return;}
+    if(d.start==='hide'){startMark('hide');paintStart();}else if(d.start==='goal')openGoal();else openEntry(d.start);
+  });
+  addEventListener('pagehide',()=>{if(en&&enHasInput())draftSave();});
+  // ログインの更新から戻ったら、書きかけの画面へ戻す
+  setTimeout(()=>{const d=draftLoad();if(d&&d.resume&&gDest())openEntry(d.type);else if(gDest())teResume();},0);
+}

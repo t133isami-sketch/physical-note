@@ -1,56 +1,59 @@
-// Physical Note（app/ のGoogleログイン版）の service worker（v16：入力画面に前回コピーを追加、日ビューのトレーニング表示を改善。v15 はセット欄の1RM表示・日付の行・保存の知らせ）。
-// personal-release-20261108 で検証したロジックを再利用し、キャッシュ名と precache だけをGoogle版に合わせた。
-// - install：必要な資産（ハッシュ付きの入力モジュールを含む）をすべて取れたときだけ skipWaiting する。
-//   1つでも取れなければ install は失敗し、新しい service worker は破棄されて旧版がそのまま動く。
-// - activate：Google版の旧キャッシュ（OLD_CACHES）だけを消す。他のキャッシュや localStorage には触れない。
-// - fetch：同じ origin の GET だけを扱う。このアプリの新しいキャッシュ（CACHE）にあればそれを返し、
-//   裏で最新を取りに行って更新する。他のキャッシュは参照しない。
-//   ok かつリダイレクトでない応答だけを保存する。外部URL・GET以外は扱わない（ブラウザに任せる）。
-// - 画面の自動再読み込みはしない（入力中の下書きを守る）。
-const CACHE = 'physicalnote-app-v50-noguide-20261202';
-const OLD_CACHES = ['physicalnote-app-v16-prevcopy-20261129', 'physicalnote-app-v15-rm2-20261110'];
+// Physical Note（app/ のGoogleログイン版）の service worker。
+// - 資産は「版ごとにひとまとまり」で扱う：install で全部を HTTP キャッシュを通さず取り直し、1つでも欠ければ install は失敗して旧版がそのまま動く。
+//   個別の裏更新はしない（古い画面と新しい処理が混ざるのを防ぐ）。
+// - 版の名前（CACHE）は中身のハッシュ。`node tools/sw-version.js` で更新し、tests/unit が食い違いを検出する。
+// - activate：このアプリ（physicalnote-app-）の、いまの版以外のキャッシュをすべて消す。ほかのキャッシュや localStorage には触れない。
+// - 画面の自動再読み込みはしない（入力中の下書きを守る）。画面側が「新しい版があります」と知らせる。
+const CACHE = 'physicalnote-app-888259b093e5';
 const PRECACHE = [
   './',
-  'index.html',
+  'app.css',
+  'records.js',
+  'entry.js',
+  'account.js',
+  'analytics.js',
   'training-prev-copy.js',
   'training-log-viewer.js',
   'training-date-sync.js',
   'training-guide-hide.js',
+  'training-extras.js',
+  'template.json',
+  'muse.txt',
   '../icon-180.png',
   '../training-entry/module/training-entry-C54xiVcN.js',
   '../training-entry/module/training-entry-nfpa-enb.css',
 ];
+const HOME = new URL('./', self.location).href;
 
 self.addEventListener('install', (e) => {
   e.waitUntil(
     caches
       .open(CACHE)
-      .then((c) => c.addAll(PRECACHE))
+      .then((c) => c.addAll(PRECACHE.map((u) => new Request(u, { cache: 'reload' }))))
       .then(() => self.skipWaiting()),
   );
 });
 
 self.addEventListener('activate', (e) => {
-  e.waitUntil(Promise.all(OLD_CACHES.map((k) => caches.delete(k))).then(() => self.clients.claim()));
+  e.waitUntil(
+    caches
+      .keys()
+      .then((ks) => Promise.all(ks.filter((k) => k.startsWith('physicalnote-app-') && k !== CACHE).map((k) => caches.delete(k))))
+      .then(() => self.clients.claim()),
+  );
 });
 
 self.addEventListener('fetch', (e) => {
   const req = e.request;
   if (req.method !== 'GET') return;
-  if (new URL(req.url).origin !== self.location.origin) return;
-  const net = fetch(req.url, { cache: 'no-cache', credentials: 'same-origin' });
-  const update = net
-    .then((res) => {
-      if (!res.ok || res.redirected) return undefined;
-      const copy = res.clone();
-      return caches.open(CACHE).then((c) => c.put(req, copy));
-    })
-    .catch(() => {});
-  e.waitUntil(update);
+  const u = new URL(req.url);
+  if (u.origin !== self.location.origin) return;
+  // 画面を開くとき（?demo などが付いていても）は、保存してある本体を返す。それ以外は URL が一致したものだけ
+  const key = req.mode === 'navigate' && (u.origin + u.pathname === HOME || u.origin + u.pathname === HOME + 'index.html') ? HOME : u.href;
   e.respondWith(
     caches
       .open(CACHE)
-      .then((c) => c.match(req))
-      .then((hit) => hit || net),
+      .then((c) => c.match(key))
+      .then((hit) => hit || fetch(req)),
   );
 });
