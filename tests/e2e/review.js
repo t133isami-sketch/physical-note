@@ -67,7 +67,7 @@ module.exports = L => {
   });
   test('R-11/12 バックアップ復元：重なる体重は戻さない。応答を失っても読んで決める', async c => {
     const { g, id, page } = await app(c, 'managed', { '体重': [weight('WT-1', T, 60), weight('WT-3', T, 62, '夜')] }); page.on('dialog', d => d.accept());
-    await page.click('#sheetLink'); await page.click('#rsBtn'); await page.fill('#rsIn', 'リセット'); g.failNext((m, u) => /batchClear/.test(u), 'lost'); await page.click('#rsGo'); await until(async () => /記録を消しました/.test(await page.locator('#mngOk').innerText())); assert.equal(val(g, id, '体重').length, 0);
+    await page.click('#sheetLink'); await page.click('#rsBtn'); await page.fill('#rsIn', 'リセット'); g.failNext((m, u, b) => /updateCells/.test(JSON.stringify(b || '')), 'lost'); await page.click('#rsGo'); await until(async () => /記録を消しました/.test(await page.locator('#mngOk').innerText())); assert.equal(val(g, id, '体重').length, 0);
     await page.click('#mngClose'); await wait(300); await addWeight(page, 61); await saved(page); await page.click('#sheetLink'); g.failNext((m, u, b) => /appendCells/.test(JSON.stringify(b || '')), 'lost'); await page.click('[data-restore]'); await until(async () => /重なる1件/.test(await page.locator('#mngOk').innerText()));
     assert.deepEqual(val(g, id, '体重').map(r => [r[2], r[3]]), [['朝', 61], ['夜', 62]]);
   });
@@ -349,10 +349,26 @@ module.exports = L => {
     const { g, id, old } = twoFiles(), A = (await app(c, 'managed', {}, { g, id, rollWait: true })).page, ra = rollY(A); await until(() => g.tab(id, LOCK)); await wait(3000); g.tab(id, '食事').rows.find(r => r[0] && g.plain(r[0]) === 'OLD-1')[5] = g.cell(222); assert.equal(await ra, 2); assert.equal(val(g, old, '食事').find(r => r[0] === 'OLD-1')[5], 222); okRows(g, id);
   });
   test('AB-03 リセットと復元も印を付け、そのあいだ別の端末の移動と訂正を止める', async c => {
-    const { g, id } = twoFiles(), A = (await app(c, 'managed', {}, { g, id })).page, B = (await app(c, 'managed', {}, { g, id })).page; B.on('dialog', d => d.accept()); await edit(A); await B.click('#sheetLink'); await B.click('#rsBtn'); await B.fill('#rsIn', 'リセット'); const h = await hold(B, /:batchClear/); await B.click('#rsGo'); await h.hit; assert.match(await rollY(A), /別の端末で記録の移動/); await A.click('#enSave'); await until(async () => /別の端末で記録の移動/.test(await A.locator('#enMsg').innerText())); h.go(); await until(async () => /消しました/.test(await B.locator('#mngOk').innerText())); assert.equal(val(g, id, '食事').length, 0); assert.ok(!g.tab(id, LOCK));
+    const { g, id } = twoFiles(), A = (await app(c, 'managed', {}, { g, id })).page, B = (await app(c, 'managed', {}, { g, id })).page; B.on('dialog', d => d.accept()); await edit(A); await B.click('#sheetLink'); await B.click('#rsBtn'); await B.fill('#rsIn', 'リセット'); const h = await hold(B, /:batchUpdate/, r => /updateCells/.test(r.postData() || '')); await B.click('#rsGo'); await h.hit; assert.match(await rollY(A), /別の端末で記録の移動/); await A.click('#enSave'); await until(async () => /別の端末で記録の移動/.test(await A.locator('#enMsg').innerText())); h.go(); await until(async () => /消しました/.test(await B.locator('#mngOk').innerText())); assert.equal(val(g, id, '食事').length, 0); assert.ok(!g.tab(id, LOCK));
     await B.locator('[data-restore]').first().click(); await until(async () => /5件の記録を戻しました/.test(await B.locator('#mngOk').innerText())); assert.equal(idsOf(g, id).length, 5); assert.ok(!g.tab(id, LOCK));
   });
   test('AB-04 読んだ後に端末が眠っていた訂正は送らない', async c => {
     const { g, id } = twoFiles(), { page } = await app(c, 'managed', {}, { g, id }), n = g.writes().length; await edit(page); await page.evaluate(() => { const f = recRead; recRead = async (...a) => { const r = await f(...a), n = Date.now.bind(Date); Date.now = () => n() + 60e3; return r; }; }); await page.click('#enSave'); await until(async () => /時間がかかった/.test(await page.locator('#enMsg').innerText())); assert.equal(g.writes().length, n);
+  });
+
+  // ---------- 11回目の検査（AC-xx） ----------
+  const liveRows = (g, id) => val(g, id, '食事').filter(r => r[0]).map(r => r[0]).sort(), isClr = r => /updateCells/.test(r.postData() || '') && /deleteSheet/.test(r.postData() || ''), startReset = async p => { p.on('dialog', d => d.accept()); await p.click('#sheetLink'); await p.click('#rsBtn'); await p.fill('#rsIn', 'リセット'); await p.click('#rsGo'); }, mng = p => p.locator('#mngOk').innerText().then(async a => a + await p.locator('#mngErr').innerText());
+  test('AC-01 リセットの確認後に足された記録は消さない。印を取られていたら何も消さない', async c => {
+    for (const steal of [false, true]) { const { g, id } = twoFiles(), A = (await app(c, 'managed', {}, { g, id })).page, B = (await app(c, 'managed', {}, { g, id })).page, h = await hold(A, /:batchUpdate/, isClr); await startReset(A); await h.hit; await addWeight(B, 65); await saved(B);
+      if (steal) { await B.evaluate(() => { const n = Date.now.bind(Date); Date.now = () => n() + 700e3; }); await edit(B); await B.click('#enSave'); await saved(B, /訂正/); }
+      h.go(); await until(async () => /消しました|できません/.test(await mng(A))); assert.match(await mng(A), steal ? /リセットできませんでした/ : /記録を消しました/); assert.equal(liveRows(g, id).length, steal ? 5 : 0); assert.equal(val(g, id, '体重').filter(r => r[3] === 65).length, 1); assert.ok(!g.tab(id, LOCK)); }
+  });
+  test('AC-02 復元の途中で止まった端末が後から動き出しても、二重に戻さない', async c => {
+    const { g, id } = twoFiles(), A = (await app(c, 'managed', {}, { g, id })).page; await startReset(A); await until(async () => /消しました/.test(await mng(A))); const B = (await app(c, 'managed', {}, { g, id })).page; B.on('dialog', d => d.accept()); await B.evaluate(() => { const n = Date.now.bind(Date); Date.now = () => n() + 700e3; }); await B.click('#sheetLink'); await until(() => B.locator('[data-restore]').count());
+    const h = await hold(A, /:batchUpdate/, isApp); await A.locator('[data-restore]').first().click(); await h.hit; await B.locator('[data-restore]').first().click(); await until(async () => /5件の記録を戻しました/.test(await mng(B))); h.go(); await until(async () => /通信エラー/.test(await mng(A))); assert.deepEqual(liveRows(g, id), ['ML-T1', 'ML-T2', 'ML-T3', 'OLD-1', 'OLD-2']);
+  });
+  test('AC-03 リセットも、直前に読んだ端末の訂正が届くのを待ってからバックアップを作る', async c => {
+    const { g, id } = twoFiles(), { page } = await app(c, 'managed', {}, { g, id, rollWait: true }); await startReset(page); await until(() => g.tab(id, LOCK)); await wait(3000); assert.equal(g.files.size, 2); g.tab(id, '食事').rows.find(r => r[0] && g.plain(r[0]) === 'ML-T1')[5] = g.cell(111); for (let k = 0; k < 40 && !/消しました/.test(await mng(page)); k++) await wait(600); assert.match(await mng(page), /記録を消しました/); const bk = [...g.files.values()].find(f => f.appProperties.pnKind === 'backup'); assert.equal(val(g, bk.id, '食事').find(r => r[0] === 'ML-T1')[5], 111); assert.equal(liveRows(g, id).length, 0);
+    await page.evaluate(() => { mngReload(); }); await page.click('#mngClose'); await wait(400); await addWeight(page, 64); await saved(page); assert.equal(val(g, id, '体重').filter(r => r[3] === 64).length, 1);
   });
 };
