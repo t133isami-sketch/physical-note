@@ -21,6 +21,7 @@ async function open(browser, base, g, state, o = {}) {
   const ls = Object.assign({}, state === 'none' ? {} : { 'pn.app.gtok': JSON.stringify({ t: g.token, exp: Date.now() + 3300e3 }) },
     state === 'bind' ? { 'pn.app.exstate': JSON.stringify({ v: 1, bind: { id: o.id, year: o.year || +jst().slice(0, 4), title: o.title || 'テスト用 記録シート' }, intent: null }) } : {},
     state === 'managed' ? { 'pn.app.sheet': o.id, 'pn.app.excreate': '1', 'pn.app.tabs': o.id + ':tpl1' } : {}, o.ls || {});
+  if (!o.rollWait) await ctx.addInitScript(() => { window.PN_ROLL_WAIT = 0; });
   await ctx.addInitScript(x => { if (location.hostname !== '127.0.0.1' || sessionStorage.getItem('__seed')) return; sessionStorage.setItem('__seed', '1'); for (const k in x) localStorage.setItem(k, x[k]); }, ls);
   const page = await ctx.newPage(); page.errors = []; page.setDefaultTimeout(6000);
   page.on('pageerror', e => page.errors.push(e.message));

@@ -1480,8 +1480,8 @@ function gRows(y){
     // 同じ記録IDが両方にあれば、今年のファイルの行だけを出す（1件を2件に見せない）
     [gBoth,gArch].forEach(m=>m.forEach((v,k)=>{if(v===y)m.delete(k);})); // この年の分を作り直す
     G_REC.forEach(([t,cols])=>{
-      const m=main[t]||[],id=r=>G_REC_TABS[t]&&r&&r[0]?String(r[0]):'',mine=new Map(m.filter(id).map(r=>[id(r),gRowYear(cols,r)])),have=new Set();
-      const keep=(R[t]||[]).filter(r=>{const k=id(r),ry=gRowYear(cols,r);if(ry&&ry!==y)return false;if(k&&mine.has(k)){if(mine.get(k)===y)gBoth.set(k,y);return false;}if(k)gArch.set(k,y);have.add(gSig(r));return true;});
+      const m=main[t]||[],id=r=>G_REC_TABS[t]&&r&&r[0]?String(r[0]):'',mine=new Map(m.filter(id).map(r=>[id(r),gRowYear(cols,r)])),have=new Set(),dup=new Set();
+      const keep=(R[t]||[]).filter(r=>{const k=id(r),ry=gRowYear(cols,r);if(ry&&ry!==y)return false;if(k&&mine.has(k)){if(mine.get(k)===y)gBoth.set(k,y);return false;}if(k){const g=gSig(r);if(dup.has(g))return false;dup.add(g);gArch.set(k,y);}have.add(gSig(r));return true;});
       R[t]=keep.concat(m.filter(r=>!have.has(gSig(r))));
     });
     return R;
@@ -1541,7 +1541,11 @@ async function gRollLocked(y,main){
   let held=true;
   try{
     try{await send((old.id!=null?[{deleteSheet:{sheetId:old.id}}]:[]).concat({addSheet:{properties:{sheetId:lock,title:G_LOCK,hidden:true}}}));}
-    catch(e){if(e&&e.status===400){held=false;throw busy();}throw e;}
+    catch(e){
+      if(!e||e.status!==400)throw e;
+      held=false;try{localStorage.removeItem(LS_LOCK);}catch(_){}
+      if(gLockOf(await gMeta(main)).id!=null)throw busy();throw e;
+    }
     const n=await gRollMove(y,main,meta,lock,()=>{held=false;});
     return n;
   }finally{
@@ -1550,10 +1554,12 @@ async function gRollLocked(y,main){
 }
 // y年の記録を、今年のファイルから年別ファイルへ移す。年別ファイルに入ったのを読み直して確かめた行だけを今年のファイルから消す
 async function gRollMove(y,main,meta,lock,done){
+  const t0=performance.now(),mine=async()=>{if(gLockOf(await gMeta(main)).id!==lock)throw Object.assign(new Error('別の端末が続きを引き継ぎました。この端末では移していません'),{diff:true});};
   await gListFiles();
   let arch=gYears[y];
   const M0=await gRaw(main);
   if(!G_REC.some(([t,cols])=>(M0[t]||[]).some(r=>gFilled(r)&&gRowYear(cols,r)===y)))return 0; // ほかの端末が移し終えていた
+  await mine();
   if(!arch){
     // 初めての年：今年のファイルを丸ごとコピーして、その年以外の行を消す（設定・レシピはその時点のものが残る）
     arch=(await gCopy(main,G_TITLE+'（'+y+'年）',{pnKind:'year',pnYear:String(y)})).id;
@@ -1563,17 +1569,25 @@ async function gRollMove(y,main,meta,lock,done){
     gYears[y]=arch;try{localStorage.setItem(LS_YEARS,JSON.stringify(gYears));}catch(_){}
   }else{
     // あとから書かれたその年の行：年別ファイルの下に書き足す（読んだ値をそのまま書く）。年別ファイルの行は消さない
-    const A=await gRaw(arch),M=M0;
+    // 年別ファイルにも印を付け、書き足しと印の削除を1回の送信にまとめる。あとから動き出した端末は送信ごと失敗し、二重に足せない
+    const am=await gMeta(arch),mark=(am.sheets||[]).map(s=>s.properties).find(p=>p.title===G_LOCK),P={};(am.sheets||[]).forEach(s=>{P[s.properties.title]=s.properties.sheetId;});
+    const put=requests=>gFetch(gSsBase(arch)+':batchUpdate',{method:'POST',body:JSON.stringify({requests})});
+    let am2=lock;if(mark&&mark.sheetId===am2)am2++;
+    await put((mark?[{deleteSheet:{sheetId:mark.sheetId}}]:[]).concat({addSheet:{properties:{sheetId:am2,title:G_LOCK,hidden:true}}}));
+    const A=await gRaw(arch),M=M0,reqs=[{deleteSheet:{sheetId:am2}}];
     // 同じ記録IDで内容が違う行は、どちらが正しいか決められないので移さない
     let ng=0;G_REC.forEach(([t,cols])=>{if(!G_REC_TABS[t])return;const at=new Map((A[t]||[]).filter(r=>gFilled(r)&&r[0]).map(r=>[String(r[0]),gSig(r)]));
       (M[t]||[]).forEach(r=>{if(gFilled(r)&&gRowYear(cols,r)===y&&at.has(String(r[0]))&&at.get(String(r[0]))!==gSig(r))ng++;});});
-    if(ng)throw Object.assign(new Error('同じ記録IDで内容の違う行が'+ng+'件あります。今年のシートと'+y+'年のシートを見比べ、いらない方の行を消してから、もう一度移してください'),{diff:true});
+    if(ng){await put(reqs).catch(()=>{});throw Object.assign(new Error('同じ記録IDで内容の違う行が'+ng+'件あります。今年のシートと'+y+'年のシートを見比べ、いらない方の行を消してから、もう一度移してください'),{diff:true});}
     for(const [t,cols] of G_REC){
       const have=new Set((A[t]||[]).filter(gFilled).map(gSig));
       const add=(M[t]||[]).filter(r=>gFilled(r)&&gRowYear(cols,r)===y&&!have.has(gSig(r)));
-      if(add.length)await gFetch('https://sheets.googleapis.com/v4/spreadsheets/'+arch+'/values/'+encodeURIComponent("'"+t+"'!A1")+':append?valueInputOption=RAW&insertDataOption=INSERT_ROWS',{method:'POST',body:JSON.stringify({values:add})});
+if(add.length)reqs.push({appendCells:{sheetId:P[t],rows:add.map(r=>({values:r.map(x=>gCV(x==null?'':x))})),fields:'userEnteredValue'}});
     }
+    await put(reqs);
   }
+  // 印が付く前に行を読んだ端末の訂正が届き終わるのを待つ（records.js の12秒と対）
+  await gWait(Math.max(0,(window.PN_ROLL_WAIT==null?20000:window.PN_ROLL_WAIT)-(performance.now()-t0)));
   const [A,M]=await Promise.all([gRaw(arch),gRaw(main)]),del={},stay={};let n=0;
   const name=(t,r)=>G_REC_TABS[t]&&r[0]?String(r[0]):gSig(r);
   G_REC.forEach(([t,cols])=>{const have=new Set((A[t]||[]).filter(gFilled).map(gSig));del[t]=[];stay[t]=[];
@@ -1589,6 +1603,12 @@ async function gRollMove(y,main,meta,lock,done){
 // 今年のファイルの記録を消す。先にファイルを丸ごとコピーしてバックアップを残す
 // 届いたかどうかが分からない失敗
 const gUnsure=e=>!!e&&!e.relogin&&!e.blocked&&(e.net||e.status===408||e.status===429||e.status>=500);
+// リセットと復元は、同じ端末の保存とは順番に、別の端末の年の移動とは重ねない
+async function gAlone(f){
+  const main=await gEnsureSheet(),locks=gTrLocks();
+  if(!locks)throw new Error('このブラウザーでは同時の保存を防げないため、行っていません');
+  return locks.request('pn-bridge-save:'+main,{mode:'exclusive'},async()=>{if(gLockOf(await gMeta(main)).busy)throw new Error('別の端末で前の年の記録を移しています。終わってからお試しください');return f();});
+}
 async function gReset(withRecipes){
   if(gExLock())throw new Error('既存の記録シートを使う設定のため、リセットはしません');
   const main=await gEnsureSheet();
@@ -1798,7 +1818,7 @@ document.getElementById('mngClose').addEventListener('click',()=>{document.getEl
 document.getElementById('mngYears').addEventListener('click',e=>{const b=e.target.closest('button[data-year]');if(!b)return;setYear(+b.dataset.year);document.getElementById('mngPanel').hidden=true;});
 document.getElementById('rollBtn').addEventListener('click',async e=>{
   const y=+e.currentTarget.dataset.y;if(!y||mngBusy)return;
-  mngBusy=true;mngMsg(y+'年の記録を移しています…（閉じずにお待ちください）');paintMng();
+  mngBusy=true;mngMsg(y+'年の記録を移しています…（30秒ほどかかります。閉じずにお待ちください）');paintMng();
   try{const n=await gRollYear(y);delete gOld[y];await gListFiles();mngReload();await gRows(gThisYear()).catch(()=>{});
     mngMsg(y+'年の記録を'+n+'件、「'+G_TITLE+'（'+y+'年）」に移しました。');}
   catch(err){mngReload();gRows(y).catch(()=>{});mngMsg('',err&&err.after?err.message:err&&err.diff?'移せませんでした。'+err.message:'途中で止まりました（'+(err&&err.message||err)+'）。記録は消えていません。もう一度押すと続きから移します。');}
@@ -1809,7 +1829,7 @@ document.getElementById('rsIn').addEventListener('input',paintMng);
 document.getElementById('rsGo').addEventListener('click',async()=>{
   if(mngBusy||document.getElementById('rsIn').value.trim()!=='リセット')return;
   mngBusy=true;mngMsg('バックアップを作っています…');paintMng();
-  try{await gReset(document.getElementById('rsRecipe').checked);await gListFiles().catch(()=>{});mngReload();
+  try{await gAlone(()=>gReset(document.getElementById('rsRecipe').checked));await gListFiles().catch(()=>{});mngReload();
     document.getElementById('rsBox').hidden=true;document.getElementById('rsBtn').hidden=false;document.getElementById('rsIn').value='';
     mngMsg('記録を消しました。消す前の内容は、下のバックアップに残っています。');}
   catch(err){if(err&&err.unsure)mngReload();mngMsg('',err&&err.unsure?err.message:'リセットできませんでした（'+(err&&err.message||err)+'）');}
@@ -1819,7 +1839,7 @@ document.getElementById('mngBk').addEventListener('click',async e=>{
   const b=e.target.closest('button[data-restore]');if(!b||mngBusy)return;
   if(!confirm('このバックアップにあって、今のシートにない記録を戻します。今ある記録は変えません。戻しますか？'))return;
   mngBusy=true;b.disabled=true;mngMsg('記録を戻しています…（閉じずにお待ちください）');
-  try{const {n,skip}=await gRestore(b.dataset.restore);mngReload();mngMsg((n?n+'件の記録を戻しました（読み戻して確かめました）。':'戻す記録はありませんでした。')+(skip?'今ある記録と重なる'+skip+'件（同じ日の体重など）は戻していません。':''));}
+  try{const {n,skip}=await gAlone(()=>gRestore(b.dataset.restore));mngReload();mngMsg((n?n+'件の記録を戻しました（読み戻して確かめました）。':'戻す記録はありませんでした。')+(skip?'今ある記録と重なる'+skip+'件（同じ日の体重など）は戻していません。':''));}
   catch(err){mngReload();mngMsg('',err&&err.unsure?err.message:'戻せませんでした（'+(err&&err.message||err)+'）');}
   mngBusy=false;paintMng();
 });
